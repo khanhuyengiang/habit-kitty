@@ -1,0 +1,56 @@
+<style>
+/* Kitty Clockwork. Drawn with the shared sheet and Habit Kitty's (and the colour swatches and key of Kitty Bank's); these are its own parts.
+   Thing colours come from the palette, through src/bank/model.ts, as --k. */
+.tracker-body { display: grid; gap: var(--s4); }
+.tracker .grow, .tk-dialog .grow { flex: 1; }
+.tracker .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tracker .seg { width: 100%; }
+.tracker h3 { margin: 0; }
+/* the day: back, the day's name over a date picker, forward */
+.tk-nav { display: flex; gap: var(--s3); align-items: center; }
+.tk-day { position: relative; flex: 1; display: grid; place-items: center; padding: var(--s3); background: var(--surface2); border: var(--px) solid var(--line); font-size: 22px; cursor: pointer; }
+.tk-day input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.tk-group { display: grid; gap: var(--s3); }
+.tk-gh .btn { flex: none; width: auto; }
+.tk-gh { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.tk-list, .tk-entries, .tk-things { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.tk-metric { display: grid; gap: var(--s2); padding: var(--s3); background: var(--surface2); border: var(--px) solid var(--line); }
+.tk-head { display: flex; align-items: center; gap: var(--s3); }
+.tk-dot { flex: none; width: var(--s4); height: var(--s4); background: var(--k); border-radius: 50%; }
+.tk-what { flex: 1; min-width: 0; display: grid; gap: var(--px); }
+.tk-what .muted { font-size: 16px; }
+.tk-val { text-align: right; font: 700 24px/1.1 var(--font); display: grid; justify-items: end; }
+.tk-val.ok { color: var(--ok); }
+.tk-val.bad { color: var(--bad); }
+.tk-flag { font-size: 14px; font-weight: 400; }
+/* the day's total against the ideal (or the maximum, or the minimum): red outside the range */
+.tk-bar { display: block; height: var(--s2); background: var(--line); }
+.tk-bar i { display: block; height: 100%; background: var(--k); }
+.tk-bar.bad i { background: var(--bad); }
+.tk-entry { width: 100%; display: flex; align-items: center; gap: var(--s3); text-align: left; padding: var(--s2) var(--s3); background: var(--surface); border: var(--px) solid var(--line); color: var(--ink); font: inherit; cursor: pointer; }
+.tk-entry:hover { border-color: var(--edge); }
+.tk-entry .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-things .tk-entry { padding: var(--s3); background: var(--surface2); }
+.tk-inputs { display: grid; gap: var(--s2); }
+.tk-in { display: grid; grid-template-columns: 1fr minmax(0, 9em); gap: var(--s3); align-items: center; }
+.tk-two { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s3); }
+.tk-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3); }
+.tk-three input { min-width: 0; }
+/* the plot */
+.tk-svg { width: 100%; height: auto; display: block; }
+.tk-t { fill: var(--ink); font: 15px var(--font); }
+.tk-m { fill: var(--muted); font: 14px var(--font); }
+.tk-g { stroke: var(--line); stroke-width: 1; }
+.tk-pt { stroke: var(--surface); stroke-width: 1.5; }
+.tk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3); }
+.tk-stats li { display: grid; gap: var(--px); }
+.tk-stats b { font-size: 22px; }
+</style>
+<div data-app-root="tracker" hidden>
+  <div class="wrap tracker">
+    <header class="top" id="tk-top"></header>
+    <div class="tracker-body" id="tk-body"></div>
+  </div>
+  <div id="tk-layer-host"></div>
+  <div class="toast" id="tk-toast" role="status" hidden></div>
+</div>

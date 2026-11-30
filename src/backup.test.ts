@@ -170,6 +170,8 @@ describe('Kitty Litterbox in a backup', () => {
   it('round-trips its chores, and an older backup without them reads fine', () => {
     const litterbox = JSON.stringify({ v: 1, chores: [], cats: [], alerts: { on: true, hour: 9, minute: 30 } });
     expect(unpackBackup(packBackup({ game: {}, diary: {}, photos: {}, litterbox })).litterbox).toBe(litterbox);
+    const bank = JSON.stringify({ v: 1, currency: 'EUR', types: [], cats: [], subs: [], entries: [] });
+    expect(unpackBackup(packBackup({ game: {}, diary: {}, photos: {}, bank })).bank).toBe(bank);
     expect(unpackBackup(packBackup({ game: {}, diary: {}, photos: {} })).litterbox).toBeUndefined();
   });
 });

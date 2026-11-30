@@ -4,6 +4,8 @@ import { mergeGame, type GameSave } from './merge-game.ts';
 import { mergeBackups } from './merge.ts';
 import { adoptCat, addMindfulTask, doMindfulTask, feedCat, newState, releaseToColony, removeMindfulTask, returnToShelter, setCatDay, type ActionResult, type AppState } from '../habit/rules.ts';
 import { emptyData as emptyShop, sanitize as sanitizeShop } from '../shopping/model.ts';
+import { addEntry as addBankEntry, deleteType as deleteBankType, emptyData as emptyBank, type BankData } from '../bank/model.ts';
+import { addBook, emptyFile as emptyBankFile, setArchived as setBankArchived, withData as withBankData, type BankFile } from '../bank/books.ts';
 import { addChore, delay, editChore, emptyData as emptyLitter, markDone, sanitize as sanitizeLitter, type ChoreEdit, type LitterData } from '../litterbox/model.ts';
 import { dayOf } from '../shared/dates.ts';
 import { emptyData as emptyAchievements } from '../achievement/ops.ts';
@@ -253,6 +255,52 @@ describe('the whole save', () => {
     const d = JSON.parse(out.litterbox!) as LitterData;
     expect(d.chores.map((c) => c.name)).toEqual(['Bedsheet', 'Dishwasher']);
     expect(d.chores[0].log.map((e) => e.day)).toEqual(['2026-05-03', '2026-05-04']);
+  });
+
+  it('merges Kitty Bank entry by entry, so entries added on both sides are all kept', async () => {
+    const e = (day: string, cents: number) => ({ kind: 'expense' as const, day, cents, type: 't-rent', cat: '', sub: '', note: '' });
+    const base = addBankEntry(emptyBank(), e('2026-11-01', 100))!.data;
+    const mine = addBankEntry(base, e('2026-11-02', 200))!.data, theirs = addBankEntry(base, e('2026-11-03', 300))!.data;
+    const f = (d: BankData) => JSON.stringify(withBankData(emptyBankFile(), 'main', d));
+    const out = await mergeBackups(backup({ bank: f(base) }), backup({ bank: f(mine) }), backup({ bank: f(theirs) }));
+    expect((JSON.parse(out.bank!) as BankFile).books[0].data.entries.map((x) => x.cents).sort()).toEqual([100, 200, 300]);
+  });
+
+  it('moves a Kitty Bank entry whose type was deleted on the other device to another type of its kind', async () => {
+    const base = emptyBank();
+    const mine = addBankEntry(base, { kind: 'expense', day: '2026-11-02', cents: 200, type: 't-saving', cat: '', sub: '', note: '' })!.data;
+    const theirs = deleteBankType(base, 't-saving')!;
+    const f = (d: BankData) => JSON.stringify(withBankData(emptyBankFile(), 'main', d));
+    const out = (JSON.parse((await mergeBackups(backup({ bank: f(base) }), backup({ bank: f(mine) }), backup({ bank: f(theirs) }))).bank!) as BankFile).books[0].data;
+    expect(out.types.some((t) => t.id === 't-saving')).toBe(false);
+    expect(out.entries).toHaveLength(1);
+    expect(out.types.find((t) => t.id === out.entries[0].type)?.kind).toBe('expense');
+  });
+
+  it('keeps the ledgers of Kitty Bank apart: one made on each device stays, and entries go to their own ledger', async () => {
+    const base = emptyBankFile();
+    const sg = addBook(base, 'Singapore', 'SGD')!, de = addBook(base, 'Germany', 'EUR')!;
+    const e = (cents: number) => ({ kind: 'expense' as const, day: '2026-11-02', cents, type: 't-rent', cat: '', sub: '', note: '' });
+    const mine = withBankData(sg.file, sg.id, addBankEntry(sg.file.books[1].data, e(100))!.data);
+    const theirs = withBankData(de.file, de.id, addBankEntry(de.file.books[1].data, e(200))!.data);
+    const out = JSON.parse((await mergeBackups(backup({ bank: JSON.stringify(base) }), backup({ bank: JSON.stringify(mine) }), backup({ bank: JSON.stringify(theirs) }))).bank!) as BankFile;
+    expect(out.books.map((b) => [b.name, b.data.currency, b.data.entries.map((x) => x.cents)]).sort()).toEqual([['Germany', 'EUR', [200]], ['Main', 'EUR', []], ['Singapore', 'SGD', [100]]]);
+  });
+
+  it('carries an archived Kitty Bank ledger to the other device, and bringing it back too', async () => {
+    const r = addBook(emptyBankFile(), 'Singapore', 'SGD')!, base = r.file;
+    const archived = setBankArchived(base, r.id, true)!, j = (f: BankFile) => JSON.stringify(f);
+    const one = JSON.parse((await mergeBackups(backup({ bank: j(base) }), backup({ bank: j(base) }), backup({ bank: j(archived) }))).bank!) as BankFile;
+    expect(one.books.find((b) => b.id === r.id)!.archived).toBe(true);
+    const back = JSON.parse((await mergeBackups(backup({ bank: j(archived) }), backup({ bank: j(setBankArchived(archived, r.id, false)!) }), backup({ bank: j(archived) }))).bank!) as BankFile;
+    expect(back.books.find((b) => b.id === r.id)!.archived).toBeUndefined();
+  });
+
+  it('reads Kitty Bank data from before there were ledgers as the Main ledger, so two devices merge it', async () => {
+    const old = JSON.stringify(addBankEntry(emptyBank(), { kind: 'income', day: '2026-11-01', cents: 100, type: 't-salary', cat: '', sub: '', note: '' })!.data);
+    const out = JSON.parse((await mergeBackups(backup({ bank: old }), backup({ bank: old }), backup({ bank: old }))).bank!) as BankFile;
+    expect(out.books.map((b) => b.id)).toEqual(['main']);
+    expect(out.books[0].data.entries).toHaveLength(1);
   });
 
   it('takes a Kitty Litterbox chore\'s schedule whole from one side', async () => {

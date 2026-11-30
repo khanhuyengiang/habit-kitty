@@ -5,7 +5,7 @@
 //   reflections  likewise, month by month
 //   notes        note by note; one changed on both sides keeps both (the other one as a "(conflict)" copy, as the notes
 //                folder sync does)
-//   the rest     record by record (Kitty Mart, Kitty Litterbox, notebooks, Kitty Gallery's icons, Pawchievement); when both sides
+//   the rest     record by record (Kitty Mart, Kitty Litterbox, Kitty Bank, notebooks, Kitty Gallery's icons, Pawchievement); when both sides
 //                changed one record, the one changed last wins where it says when it was changed, this device's otherwise
 import type { Backup } from '../backup.ts';
 import { MAX_PHOTOS, type DiaryEntry, type DiaryExtras, type Reflection } from '../diary/model.ts';
@@ -13,6 +13,9 @@ import { uniqueName } from '../notes/model.ts';
 import { sanitizeBooks, type BookData } from '../notes/books.ts';
 import { sanitize as sanitizeShop, type ShopData } from '../shopping/model.ts';
 import { sanitize as sanitizePixel, type PixelData } from '../pixel/model.ts';
+import { sanitizeFile as sanitizeBank, type BankFile, type Book } from '../bank/books.ts';
+import type { BankData } from '../bank/model.ts';
+import { sanitize as sanitizeTracker, type TrackData } from '../tracker/model.ts';
 import { LIMITS as LITTER_LIMITS, sanitize as sanitizeLitter, type Chore, type LitterData } from '../litterbox/model.ts';
 import { packBackup as packAchievement, unpackBackup as unpackAchievement } from '../achievement/backup.ts';
 import type { Data as AchievementData } from '../achievement/model.ts';
@@ -120,6 +123,31 @@ function mergeLitter(base: Base<LitterData>, mine: LitterData, theirs: LitterDat
   return out;
 }
 
+// ---- Kitty Bank: ledger by ledger, and in each entry by entry, type by type, category by category ----
+function mergeBankData(base: Base<BankData>, mine: BankData, theirs: BankData): BankData {
+  const out = mergeDeep(base, mine, theirs) as BankData;   // the currency
+  const item = <T extends object>(b: Base<T>, m: T, t: T) => mergeFields(b, m, t);
+  out.types = mergeById(field(base, 'types'), mine.types, theirs.types, { item });
+  out.cats = mergeById(field(base, 'cats'), mine.cats, theirs.cats, { item });
+  out.subs = mergeById(field(base, 'subs'), mine.subs, theirs.subs, { item });
+  out.entries = mergeById(field(base, 'entries'), mine.entries, theirs.entries, { item });
+  return out;   // sanitizing it again (see mergeJson) puts an entry of a deleted type or category somewhere that exists
+}
+const mergeBook = (base: Base<Book>, mine: Book, theirs: Book): Book =>
+  mergeFields(base, mine, theirs, 'mine', { data: (b, m, t) => mergeBankData(b as Base<BankData>, m as BankData, t as BankData) });
+const mergeBank = (base: Base<BankFile>, mine: BankFile, theirs: BankFile): BankFile =>
+  ({ v: 2, books: mergeById(field(base, 'books'), mine.books, theirs.books, { item: mergeBook }) });
+
+// ---- Kitty Tracker: group by group, thing by thing, entry by entry ----
+function mergeTracker(base: Base<TrackData>, mine: TrackData, theirs: TrackData): TrackData {
+  const out = mergeDeep(base, mine, theirs) as TrackData;
+  const item = <T extends object>(b: Base<T>, m: T, t: T) => mergeFields(b, m, t);
+  out.groups = mergeById(field(base, 'groups'), mine.groups, theirs.groups, { item });
+  out.metrics = mergeById(field(base, 'metrics'), mine.metrics, theirs.metrics, { item });
+  out.entries = mergeById(field(base, 'entries'), mine.entries, theirs.entries, { item });
+  return out;   // sanitizing it again (see mergeJson) drops an entry of a thing that was deleted on the other device
+}
+
 // ---- Kitty Gallery: each icon says when it was changed (a deleted one is kept, marked deleted) ----
 const iconKey = (i: { category: string; id: string }) => `${i.category}/${i.id}`;
 const mergePixel = (base: Base<PixelData>, mine: PixelData, theirs: PixelData): PixelData => ({
@@ -182,13 +210,15 @@ export async function mergeBackups(base: Backup | null, mine: Backup, theirs: Ba
     shopping: mergeJson(base?.shopping, mine.shopping, theirs.shopping, sanitizeShop, mergeShop),
     gallery: mergeJson(base?.gallery, mine.gallery, theirs.gallery, sanitizePixel, mergePixel),
     litterbox: mergeJson(base?.litterbox, mine.litterbox, theirs.litterbox, sanitizeLitter, mergeLitter),
+    bank: mergeJson(base?.bank, mine.bank, theirs.bank, sanitizeBank, mergeBank),
+    tracker: mergeJson(base?.tracker, mine.tracker, theirs.tracker, sanitizeTracker, mergeTracker),
     achievement: await mergeAchievement(base?.achievement, mine.achievement, theirs.achievement),
   };
 }
 
 // ---- what a merge changed ----
 // The parts of a save, as the app restores them.
-export type Part = 'game' | 'diary' | 'notes' | 'notebooks' | 'shopping' | 'litterbox' | 'gallery' | 'achievement';
+export type Part = 'game' | 'diary' | 'notes' | 'notebooks' | 'shopping' | 'litterbox' | 'bank' | 'tracker' | 'gallery' | 'achievement';
 
 // A page as it is restored: whether it has photos follows the photos themselves.
 const diaryView = (b: Backup) => ({
@@ -208,7 +238,7 @@ export function changedParts(a: Backup, b: Backup): Set<Part> {
   if (!equal(a.game, b.game)) out.add('game');
   if (!equal(diaryView(a), diaryView(b))) out.add('diary');
   if (!equal(a.notes ?? {}, b.notes ?? {})) out.add('notes');
-  for (const k of ['notebooks', 'shopping', 'litterbox', 'gallery'] as const) if (!equal(jsonView(a[k]), jsonView(b[k]))) out.add(k);
+  for (const k of ['notebooks', 'shopping', 'litterbox', 'bank', 'tracker', 'gallery'] as const) if (!equal(jsonView(a[k]), jsonView(b[k]))) out.add(k);
   if (!equal(achievementView(a.achievement), achievementView(b.achievement))) out.add('achievement');
   return out;
 }

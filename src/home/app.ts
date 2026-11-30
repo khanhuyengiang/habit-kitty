@@ -92,8 +92,8 @@ const CARDS: Card[] = [
     { name: ['Litterbox'], to: 'litterbox', due: () => (litterReady() ? dueCount(litterData(), todayNum()) : 0), what: 'due' } ] },
   { title: 'Track', tint: 'purple', keys: [
     { name: ['Journal'], to: 'diary', due: () => pageDue(diaryToday()), what: 'to write' },
-    { name: ['Clockwork'], to: 'clockwork', soon: true },
-    { name: ['Bank'], to: 'bank', soon: true } ] },
+    { name: ['Clockwork'], to: 'tracker' },
+    { name: ['Bank'], to: 'bank' } ] },
   { title: 'Keep', tint: 'blue', keys: [
     { name: ['Mart'], to: 'shopping', due: () => (shopReady() ? listsToShop(shopData()) : 0), what: 'lists to shop' },
     { name: ['Library'], to: 'notes' },

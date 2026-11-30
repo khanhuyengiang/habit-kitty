@@ -21,6 +21,8 @@ function start(app: AppName) {
   else if (app === 'shopping') import('../shopping/app.ts');
   else if (app === 'pixel') import('../pixel/app.ts');
   else if (app === 'litterbox') import('../litterbox/app.ts');
+  else if (app === 'bank') import('../bank/app.ts');
+  else if (app === 'tracker') import('../tracker/app.ts');
   else import('../home/app.ts');
 }
 
@@ -45,7 +47,7 @@ function show(asked: AppName, tab?: string) {
   window.scrollTo(0, 0);
 }
 
-const asApp = (s: string | undefined): AppName => (s === 'achievement' || s === 'habit' || s === 'diary' || s === 'notes' || s === 'shopping' || s === 'pixel' || s === 'litterbox' || s === 'wardrobe' ? s : 'home');
+const asApp = (s: string | undefined): AppName => (s === 'achievement' || s === 'habit' || s === 'diary' || s === 'notes' || s === 'shopping' || s === 'pixel' || s === 'litterbox' || s === 'bank' || s === 'tracker' || s === 'wardrobe' ? s : 'home');
 
 // Capture, so a "go" is handled here and never reaches the screen that is being hidden.
 document.addEventListener('click', (ev) => {

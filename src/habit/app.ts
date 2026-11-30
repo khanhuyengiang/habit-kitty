@@ -34,6 +34,8 @@ import { mountPixelSettings } from '../pixel/settings.ts';
 import { change as changeShop, collectShopping, initShopping, restoreShopping, shopData, shopInitialised } from '../shopping/data.ts';
 import { applyMartSettings, martSettingsOf } from '../shopping/model.ts';
 import { collectLitterbox, initLitterbox, litterInitialised, restoreLitterbox } from '../litterbox/data.ts';
+import { collectBank, initBank, bankInitialised, restoreBank } from '../bank/data.ts';
+import { collectTracker, initTracker, trackInitialised, restoreTracker } from '../tracker/data.ts';
 import { startAlerts } from '../litterbox/notify.ts';
 import { collectPixel, initPixel, restorePixel, setPixelData } from '../pixel/data.ts';
 import { PARTS, SETTINGS_EXT, SETTINGS_PREFIX, cleanDiary, isSettingsText, readSettings, settingsText, type HabitSettings, type Part, type SettingsFile } from '../settings-file.ts';
@@ -291,7 +293,7 @@ const SET_GROUPS: { title: string; color: string; face: NoteFace; apps: [string,
 $('set-apps').innerHTML = SET_GROUPS.map((g) => `<section class="nwin" style="--nc: ${g.color}" aria-label="${g.title}">${winBar(g.title, g.face)}<div class="nwin-screen">${g.apps.map(([app, name]) =>
   `<button class="btn menu-btn" type="button" data-action="settings-app" data-app="${app}"><span>${name}</span></button>`).join('')}</div></section>`).join('');
 // Settings → Apps to show: one switch for each app that has a key on the home page, in the home menu's order.
-const SHOWABLE: [string, string][] = [['habit', 'Habit Kitty'], ['litterbox', 'Litterbox'], ['diary', 'Journal'], ['clockwork', 'Clockwork (soon)'], ['bank', 'Bank (soon)'], ['shopping', 'Mart'], ['notes', 'Library'], ['achievement', 'Pawchievement'], ['pixel', 'Gallery'], ['wardrobe', 'Wardrobe']];
+const SHOWABLE: [string, string][] = [['habit', 'Habit Kitty'], ['litterbox', 'Litterbox'], ['diary', 'Journal'], ['tracker', 'Clockwork'], ['bank', 'Bank'], ['shopping', 'Mart'], ['notes', 'Library'], ['achievement', 'Pawchievement'], ['pixel', 'Gallery'], ['wardrobe', 'Wardrobe']];
 $('set-shown').innerHTML = `<p class="muted">Choose which apps have a key on the home page. This is a setting of this device, and Wardrobe is off until you switch it on.</p>${SHOWABLE.map(([app, name]) =>
   `<label class="check"><input type="checkbox" data-shown="${app}" ${appShown(app) ? 'checked' : ''}><span><b>${name}</b></span></label>`).join('')}`;
 document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', el.dataset.icon === 'cat' ? habitKittySvg() : el.dataset.icon === 'trophy' ? trophyIcon() : iconSvg(el.dataset.icon ?? 'x')));
@@ -1294,8 +1296,8 @@ async function loadDiary() {
 // ---- Backup: one .kitty file (a zip) holding the game, every diary page and every photo ----
 async function collectBackup(): Promise<Backup> {
   await initPixel();
-  await Promise.all([shopInitialised, litterInitialised]);   // a part that has not loaded yet would read as emptied, and a sync would delete it elsewhere
-  return { game: save, ...await collectDiary(), notes: collectNotes(), notebooks: collectBooks(), shopping: collectShopping(), litterbox: collectLitterbox(), gallery: collectPixel(), achievement: await snapshotAchievement() };
+  await Promise.all([shopInitialised, litterInitialised, bankInitialised, trackInitialised]);   // a part that has not loaded yet would read as emptied, and a sync would delete it elsewhere
+  return { game: save, ...await collectDiary(), notes: collectNotes(), notebooks: collectBooks(), shopping: collectShopping(), litterbox: collectLitterbox(), bank: collectBank(), tracker: collectTracker(), gallery: collectPixel(), achievement: await snapshotAchievement() };
 }
 
 registerBackupSource({ prefix: BACKUP_PREFIX, ext: BACKUP_EXT, pack: async () => packBackup(await collectBackup()) });
@@ -1355,6 +1357,8 @@ async function applySynced(b: Backup, parts: Set<Part>): Promise<boolean> {
   if (parts.has('notebooks') && !await restoreBooks(b.notebooks ?? '{"books":[]}')) return false;
   if (parts.has('shopping') && b.shopping && !await restoreShopping(b.shopping)) return false;
   if (parts.has('litterbox') && b.litterbox && !await restoreLitterbox(b.litterbox)) return false;
+  if (parts.has('bank') && b.bank && !await restoreBank(b.bank)) return false;
+  if (parts.has('tracker') && b.tracker && !await restoreTracker(b.tracker)) return false;
   if (parts.has('gallery') && b.gallery) {
     if (!await restorePixel(b.gallery)) return false;
     redrawPixelSettings();
@@ -1373,7 +1377,7 @@ async function applySynced(b: Backup, parts: Set<Part>): Promise<boolean> {
 }
 registerSyncTarget({ collect: collectBackup, apply: applySynced });
 
-const SYNC_PART_NAMES: Record<Part, string> = { game: 'Kitties', diary: 'Diary', notes: 'Notes', notebooks: 'Notebooks', shopping: 'Kitty Mart', litterbox: 'Kitty Litterbox', gallery: 'Kitty Gallery', achievement: 'Pawchievement' };
+const SYNC_PART_NAMES: Record<Part, string> = { game: 'Kitties', diary: 'Diary', notes: 'Notes', notebooks: 'Notebooks', shopping: 'Kitty Mart', litterbox: 'Kitty Litterbox', bank: 'Kitty Bank', tracker: 'Kitty Clockwork', gallery: 'Kitty Gallery', achievement: 'Pawchievement' };
 function syncConflictHtml(parts: Part[]): string {
   return `<div class="panel"><p><b>Both sides changed these.</b> Choose what to keep. The side you don't pick is saved in the <b>conflicts</b> folder in Dropbox.</p>
     ${parts.map((p) => `<p><label>${SYNC_PART_NAMES[p]}: <select data-sync-part="${p}"><option value="merge">Merge both</option><option value="mine">Keep this device</option><option value="cloud">Keep Dropbox (other devices)</option></select></label></p>`).join('')}
@@ -1423,6 +1427,8 @@ function askRestore(b: Backup) {
     b.notes && Object.keys(b.notes).length ? `${plural(Object.keys(b.notes).length, 'note')}` : '',
     b.shopping ? 'your shopping lists' : '',
     b.litterbox ? 'your Kitty Litterbox chores' : '',
+    b.bank ? 'your Kitty Bank entries' : '',
+    b.tracker ? 'your Kitty Clockwork entries' : '',
     b.gallery ? 'your Kitty Gallery icons' : '',
     b.achievement ? `${ach} ${ach === 1 ? 'achievement' : 'achievements'} (Pawchievement)` : '',
   ].filter(Boolean);
@@ -1448,6 +1454,8 @@ async function restoreBackup() {
     if (b.notes && Object.keys(b.notes).length && !await restoreNotes(b.notes)) toast("Couldn't restore the notes. Everything else was restored.");   // a backup from before notes leaves yours alone
     if (b.notebooks && !await restoreBooks(b.notebooks)) toast("Couldn't restore the notebooks. Everything else was restored.");
     if (b.litterbox && !await restoreLitterbox(b.litterbox)) toast("Couldn't restore the Kitty Litterbox chores. Everything else was restored.");
+    if (b.bank && !await restoreBank(b.bank)) toast("Couldn't restore the Kitty Bank entries. Everything else was restored.");
+    if (b.tracker && !await restoreTracker(b.tracker)) toast("Couldn't restore the Kitty Clockwork entries. Everything else was restored.");
     if (b.shopping && !await restoreShopping(b.shopping)) toast("Couldn't restore the shopping lists. Everything else was restored.");   // likewise for one from before Kitty Mart
     if (b.gallery && !await restorePixel(b.gallery)) toast("Couldn't restore the Kitty Gallery icons. Everything else was restored.");   // and for one from before the icons were in it
     else if (b.gallery) redrawPixelSettings();
@@ -2592,6 +2600,8 @@ function scheduleRollover() {
 loadDiary();
 initNotes();
 initShopping();
+initBank();
+initTracker();
 initLitterbox().then(startAlerts);   // its notifications keep coming whichever screen is showing
 settle();
 renderAll();
