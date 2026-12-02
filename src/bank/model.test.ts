@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addEntry, averageMonths, breakdown, deleteCat, deleteType, editEntry, emptyData, flow, monthly, parseAmount, sanitize, saveCat, saveType, subsOf, type BankData, type EntryInput,
+  addEntry, averageMonths, editEntries, breakdown, deleteCat, deleteType, editEntry, emptyData, flow, monthly, parseAmount, sanitize, saveCat, saveType, subsOf, type BankData, type EntryInput,
 } from './model.ts';
 import * as m from './model.ts';
 import { donutSvg, lineSvg, sankeySvg } from './charts.ts';
@@ -157,7 +157,28 @@ describe('the numbers behind the charts', () => {
     expect(f.nodes.find((n) => n.id === 'hub')!.value).toBe(1500);
   });
   it('has nothing to flow without entries', () => { expect(flow(emptyData()).nodes).toEqual([]); });
-  it('draws the charts', () => {
+  it('shows only the columns that were chosen', () => {
+    const cols = (...l: m.Layer[]) => flow(d, d.entries, l);
+    const f = cols('type', 'cat');
+    expect(f.layers).toEqual(['type', 'cat']);
+    expect(f.nodes.some((n) => n.id === 'hub' || n.id.startsWith('i:') || n.id.startsWith('s:') || n.id === 'left-over')).toBe(false);
+    expect(f.nodes.find((n) => n.id === 'e:t-daily')).toMatchObject({ col: 0, value: 60_000 });
+    expect(f.nodes.find((n) => n.id === 'c:c-food')).toMatchObject({ col: 1, value: 40_000 });
+    expect(f.links.some((l) => l.from === 'e:t-daily' && l.to === 'c:c-food' && l.value === 40_000)).toBe(true);
+    const sub = cols('type', 'sub');                          // a column in between is skipped, and still joined
+    expect(sub.links.find((l) => l.from === 'e:t-daily' && l.to === 's:s-food-groceries')?.value).toBe(10_000);
+    expect(cols('in', 'hub').nodes.find((n) => n.id === 'hub')!.value).toBe(m.sum(m.ofKind(d, 'income')));   // no expense column: no left over
+    expect(cols('in', 'hub').nodes.some((n) => n.id === 'left-over' || n.id === 'shortfall')).toBe(false);
+    expect(flow(d, d.entries, [...m.LAYERS]).layers).toEqual([...m.LAYERS]);
+  });
+  it('shows a single column as the things it holds, and what has no category as a node of its own', () => {
+    const e = fill([exp('2026-11-02', 700, 't-daily', 'c-food'), exp('2026-11-03', 300, 't-daily')]);
+    const f = flow(e, e.entries, ['cat']);
+    expect(f.links).toEqual([]);
+    expect(f.nodes.map((n) => [n.label, n.value]).sort()).toEqual([['Food', 700], ['No category', 300]]);
+    expect(sankeySvg(f, 'EUR')).toContain('<rect');
+    expect(flow(e, e.entries, ['type', 'cat']).nodes.some((n) => n.id === 'c:none')).toBe(false);   // under a type it stays at the type
+  });  it('draws the charts', () => {
     expect(sankeySvg(flow(d), 'EUR')).toMatch(/^<svg.*<path.*<rect.*<\/svg>$/s);
     expect(sankeySvg(flow(emptyData()), 'EUR')).toBe('');
     expect(lineSvg(monthly(d, '2026-11'), 'EUR')).toContain('<polyline');
@@ -186,6 +207,20 @@ describe('pictures', () => {
     expect(d.cats.every((c) => c.icon)).toBe(true);
     expect(d.subs.find((s) => s.name === 'Flight')!.icon).toBe('plane');
   });
+  it('lets a type have a picture of its own, and keeps it', () => {
+    let d = m.emptyData();
+    expect(d.types.every((t) => t.icon)).toBe(true);
+    expect(m.typeOf(d, 't-saving')!.icon).toBe('trophy');
+    d = m.saveType(d, 't-saving', { name: 'Saving', kind: 'expense', color: 'green', spend: false, icon: 'cake' })!.data;
+    expect(m.typeOf(d, 't-saving')!.icon).toBe('cake');
+    d = m.saveType(d, 't-saving', { name: 'Saving', kind: 'expense', color: 'green', spend: false })!.data;   // not sent: kept
+    expect(m.typeOf(d, 't-saving')!.icon).toBe('cake');
+    expect(m.iconOfEntry(d, { type: 't-saving', cat: '', sub: '' })).toBe('cake');                              // an entry with no category wears it
+    expect(m.sanitize(JSON.parse(JSON.stringify(d))).types.find((t) => t.id === 't-saving')!.icon).toBe('cake');
+    const raw = JSON.parse(JSON.stringify(m.emptyData()));
+    for (const t of raw.types) delete t.icon;                                                                    // data saved before type pictures
+    expect(m.sanitize(raw).types.find((t) => t.id === 't-rent')!.icon).toBe('home');
+  });
   it('shows an entry with its sub-category picture, else its category picture', () => {
     let d = m.emptyData();
     const food = d.cats.find((c) => c.name === 'Food')!, groceries = d.subs.find((s) => s.name === 'Groceries')!;
@@ -213,5 +248,68 @@ describe('the average month', () => {
     d = m.deleteType(d, 't-daily')!;
     d = m.addEntry(d, { kind: 'expense', day: '2026-01-05', cents: 700, type: 't-rent', cat: '', sub: '', note: '' })!.data;
     expect(m.dailyEntries(d, d.entries)).toHaveLength(1);
+  });
+});
+
+describe('changing several entries at once', () => {
+  const d0 = fill([
+    { ...exp('2026-11-01', 100, 't-daily', 'c-food', 's-food-groceries'), note: 'A' },
+    { ...exp('2026-11-02', 200, 't-daily', 'c-hobby'), note: 'B' },
+    { ...inc('2026-11-03', 300), note: 'S' },
+  ]);
+  const [a, b, s] = d0.entries;
+  it('changes only what was given: a new category for both keeps their titles', () => {
+    const r = editEntries(d0, [a.id, b.id], { cat: 'c-nerd' });
+    expect(r.changed).toBe(2);
+    expect(r.data.entries.map((e) => [e.note, e.cat, e.sub])).toEqual([['A', 'c-nerd', ''], ['B', 'c-nerd', ''], ['S', '', '']]);   // A's sub-category no longer fits
+  });
+  it('a new title for both keeps their categories', () => {
+    const r = editEntries(d0, [a.id, b.id], { note: 'C' });
+    expect(r.data.entries.map((e) => [e.note, e.cat])).toEqual([['C', 'c-food'], ['C', 'c-hobby'], ['S', '']]);
+    expect(r.data.entries[0].sub).toBe('s-food-groceries');
+  });
+  it('can clear a category, and drops one that does not fit a new type; leaves other entries and the wrong kind alone', () => {
+    expect(editEntries(d0, [a.id], { cat: '' }).data.entries[0]).toMatchObject({ cat: '', sub: '' });
+    expect(editEntries(d0, [a.id], { type: 't-rent' }).data.entries[0]).toMatchObject({ type: 't-rent', cat: '', sub: '' });
+    const r = editEntries(d0, [a.id, s.id], { type: 't-rent' });   // an income cannot become Rent
+    expect(r.changed).toBe(1);
+    expect(r.data.entries[2]).toEqual(s);
+    expect(editEntries(d0, [a.id], {}).data).toEqual(d0);
+  });
+});
+
+describe('business trips', () => {
+  const base = () => {
+    let d = fill([exp('2026-11-01', 1000, 't-daily'), inc('2026-11-02', 5000)]);
+    d = saveType(d, null, { name: 'Business trip', kind: 'expense', color: 'orange', spend: false, trip: true })!.data;
+    const out = d.types.find((t) => t.name === 'Business trip')!;
+    d = saveType(d, null, { name: 'Business trip', kind: 'income', color: 'teal', spend: false, trip: true })!.data;
+    const back = d.types.find((t) => t.name === 'Business trip' && t.kind === 'income')!;
+    return { d, out, back };
+  };
+  it('counts in the list and the balance, but not in the charts', () => {
+    let { d, out, back } = base();
+    d = addEntry(d, exp('2026-11-03', 30_000, out.id))!.data;
+    d = addEntry(d, inc('2026-11-04', 35_000, back.id))!.data;
+    const w = m.withoutTrips(d);
+    expect(d.entries).toHaveLength(4);
+    expect(w.entries).toHaveLength(2);
+    expect(m.sum(m.ofKind(w, 'income'))).toBe(5000);
+    expect(flow(w, w.entries).nodes.some((n) => n.label === 'Business trip')).toBe(false);
+    expect(monthly(w, '2026-11')[0]).toMatchObject({ income: 5000, spend: 1000 });
+    expect(m.sum(m.ofKind(d, 'income')) - m.sum(m.ofKind(d, 'expense'))).toBe(5000 + 35_000 - 1000 - 30_000);   // the balance has them all
+  });
+  it('adds up what was spent and what came back: a surplus when more came back', () => {
+    let { d, out, back } = base();
+    expect(m.tripTotals(d).count).toBe(0);
+    d = addEntry(d, exp('2026-11-03', 30_000, out.id))!.data;
+    d = addEntry(d, inc('2026-11-04', 35_000, back.id))!.data;
+    expect(m.tripTotals(d)).toEqual({ count: 2, spent: 30_000, back: 35_000, net: 5000 });
+  });
+  it('keeps the flag when read back, and when the type is changed without it', () => {
+    const { d, out } = base();
+    expect(sanitize(JSON.parse(JSON.stringify(d))).types.find((t) => t.id === out.id)!.trip).toBe(true);
+    expect(saveType(d, out.id, { name: 'Trips', kind: 'expense', color: 'orange', spend: false })!.data.types.find((t) => t.id === out.id)!.trip).toBe(true);
+    expect(saveType(d, out.id, { name: 'Trips', kind: 'expense', color: 'orange', spend: false, trip: false })!.data.types.find((t) => t.id === out.id)!.trip).toBe(false);
   });
 });

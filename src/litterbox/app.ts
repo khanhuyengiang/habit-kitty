@@ -11,7 +11,7 @@ import { $, esc, plural } from '../shared/html.ts';
 import { two } from '../shared/dates.ts';
 import { getLocal, setLocal } from '../shared/local.ts';
 import { makeLayer } from '../shared/layer.ts';
-import { closeX, filterButton, filterSelect, homeButton, playerButton, settingsButton, titleBar } from '../shared/ui.ts';
+import { closeX, filterButton, filterPanel, filterSelect, homeButton, playerButton, settingsButton, titleBar, undoToaster, appBar } from '../shared/ui.ts';
 import { COLOR, tint } from '../notes/window.ts';
 import { NATIVE } from '../shared/notifications.ts';
 import { alertInfo, alertPermission, askAlertPermission, onAlertInfo } from './notify.ts';
@@ -37,18 +37,10 @@ let filterOpen = false;
 let shownDay = 0;                // the day the list was drawn for, so it is drawn again once the day changes
 
 const today = () => todayNum();
-// "Fri 22 May"
-const dayText = (n: number) => new Date(n * 86_400_000).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dayText = dayLabel;
 
 // ---- the toast, with Undo when the change can be undone ----
-let toastTimer = 0;
-function toast(text: string, canUndo = false) {
-  const el = $('lb-toast');
-  el.innerHTML = `${esc(text)}${canUndo ? ' <button class="linkish" type="button" data-action="undo">Undo</button>' : ''}`;
-  el.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (el.hidden = true), canUndo ? 6000 : 3200);
-}
+const toast = undoToaster('lb-toast');
 let hiddenUndo: object | null = null;
 const commit = (next: LitterData, label: string, say = label) => {
   if (next === litterData()) { toast('Nothing changed.'); return; }   // an Undo here would put back some other change
@@ -57,7 +49,7 @@ const commit = (next: LitterData, label: string, say = label) => {
 };
 
 // ---- header ----
-const renderTop = () => { $('lb-top').innerHTML = titleBar('Litterbox', '', homeButton() + playerButton() + settingsButton()); };
+const renderTop = () => { $('lb-top').innerHTML = appBar('Litterbox'); };
 
 // ---- the list ----
 const catIcon = (c: Cat | undefined) => `<span class="nart">${stickerSvg(c?.icon || 'bag', 1)}</span>`;
@@ -82,10 +74,9 @@ function render() {
   if (filter.cat && !d.cats.some((c) => c.id === filter.cat)) filter = { ...filter, cat: '' };   // its category was deleted
   const u = undoLabel(), top = undoTop();
   const undoBar = u && top !== hiddenUndo ? `<div class="lb-undo"><span class="muted">${esc(u)}</span><button class="btn small" type="button" data-action="undo">Undo</button><button class="btn small" type="button" data-action="undo-hide">Cancel</button></div>` : '';
-  const panel = filterOpen ? `<div class="panel filter-panel" id="filter-panel"><div class="filter-grid">
+  const panel = filterOpen ? filterPanel(`
       ${filterSelect('cat', 'Category', [['', 'All categories'], ...d.cats.map((c): [string, string] => [c.id, c.name])], filter.cat)}
-      ${filterSelect('status', 'Show', [['all', 'Everything'], ['now', 'Due now'], ['coming', 'Coming up'], ['resting', 'Resting']], filter.status)}</div>
-      <div class="btns end"><button class="btn small" type="button" data-action="lb-filter-reset" ${changedFilters() ? '' : 'disabled'}>Reset</button><button class="btn small primary" type="button" data-action="lb-filter">Done</button></div></div>` : '';
+      ${filterSelect('status', 'Show', [['all', 'Everything'], ['now', 'Due now'], ['coming', 'Coming up'], ['resting', 'Resting']], filter.status)}`, changedFilters(), 'lb-filter-reset', 'lb-filter') : '';
   const groups = arrange(d, t, how, filter);
   const list = !d.chores.length
     ? `<div class="panel"><h3>No chores yet</h3><p class="muted">Add what comes back now and then: the bedsheet, the toothbrush, the dishwasher filter. Litterbox says what is due, and when the next one is.</p>

@@ -10,7 +10,7 @@ import { onAppShown, onShown } from '../shared/apps.ts';
 import { $, esc, plural } from '../shared/html.ts';
 import { getLocal, setLocal } from '../shared/local.ts';
 import { makeLayer } from '../shared/layer.ts';
-import { closeX, homeButton, playerButton, settingsButton, titleBar } from '../shared/ui.ts';
+import { closeX, homeButton, playerButton, settingsButton, titleBar, undoToaster, appBar, makeCommit } from '../shared/ui.ts';
 import { change, initTracker, onTrack, trackData, trackInitialised, trackReady, undo, undoLabel } from './data.ts';
 import { trackSvg } from './charts.ts';
 import {
@@ -27,22 +27,10 @@ let period: string = PERIODS.find(([p]) => p === getLocal(PERIOD_KEY))?.[0] ?? '
 let chosen = getLocal(METRIC_KEY) ?? '';
 
 // ---- the toast, with Undo when the change can be undone ----
-let toastTimer = 0;
-function toast(text: string, canUndo = false) {
-  const el = $('tk-toast');
-  el.innerHTML = `${esc(text)}${canUndo ? ' <button class="linkish" type="button" data-action="undo">Undo</button>' : ''}`;
-  el.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (el.hidden = true), canUndo ? 6000 : 3200);
-}
-const commit = (next: TrackData | null, label: string, failure = 'Nothing changed.'): boolean => {
-  if (!next) { toast(failure); return false; }
-  change(next, label);
-  toast(label, true);
-  return true;
-};
+const toast = undoToaster('tk-toast');
+const commit = makeCommit<TrackData>(change, toast);
 
-const renderTop = () => { $('tk-top').innerHTML = titleBar('Clockwork', '', homeButton() + playerButton() + settingsButton()); };
+const renderTop = () => { $('tk-top').innerHTML = appBar('Clockwork'); };
 const swatch = (c: string) => `style="--k: ${colorOf(c)}"`;
 const dayText = (k: string) => {
   const t = todayNum(), n = parseDay(k);
@@ -113,7 +101,6 @@ function render() {
 const dialog = makeLayer('tracker', { id: 'tk-layer', host: () => $('tk-layer-host'), panelClass: 'tk-dialog', focus: '[data-focus], input:not([type=hidden]), button' });
 const openLayer = (html: string, label: string) => dialog.open(html, label);
 const closeLayer = () => dialog.close();
-const options = (rows: [string, string][], cur: string) => rows.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`).join('');
 const form = (id: string) => $('tk-layer').querySelector<HTMLFormElement>(`#${id}`);
 
 // + Add: one number for each thing of the group, for the day showing; the ones left empty are not noted.

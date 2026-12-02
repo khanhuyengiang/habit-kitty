@@ -29,8 +29,10 @@ export const COLOR_LABEL: Record<ColorName, string> = {
 export const colorOf = (c: string): string => COLORS[(COLOR_NAMES as string[]).includes(c) ? (c as ColorName) : 'grey'];
 export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'SGD', 'JPY', 'VND'] as const;
 
-export interface Type { id: string; name: string; kind: Kind; color: ColorName; spend: boolean }   // spend: counts as spending in the monthly line chart (expense types)
-// icon: the name of a Kitty Gallery sticker (shared/stickers.ts) drawn beside the entries of a category or sub-category
+// spend: counts as spending in the monthly line chart (expense types)
+// icon: the name of a Kitty Gallery sticker (shared/stickers.ts) drawn beside the entries of a type, category or sub-category
+// trip: business trips and what comes back for them. They count in the balance and the list, but are kept out of the charts (see withoutTrips)
+export interface Type { id: string; name: string; kind: Kind; color: ColorName; spend: boolean; icon: string; trip: boolean }
 export interface Cat { id: string; type: string; name: string; color: ColorName; icon: string }
 export interface Sub { id: string; cat: string; name: string; icon: string }
 // event: a trip or an occasion the entry belongs to ("Seoul 25"), '' for none
@@ -40,8 +42,8 @@ export interface BankData { v: 1; currency: string; types: Type[]; cats: Cat[]; 
 export const LIMITS = { entries: 50_000, types: 30, cats: 100, subs: 400, name: 40, note: 200, cents: 99_999_999_999 };
 
 // ---- what a new Kitty Bank starts with ----
-const T = (id: string, name: string, kind: Kind, color: ColorName, spend = false): Type => ({ id, name, kind, color, spend });
-const DEFAULT_TYPES: Type[] = [
+const T = (id: string, name: string, kind: Kind, color: ColorName, spend = false): Omit<Type, 'icon' | 'trip'> => ({ id, name, kind, color, spend });
+const DEFAULT_TYPES: Omit<Type, 'icon' | 'trip'>[] = [
   T('t-salary', 'Salary', 'income', 'ultramarine'), T('t-gift', 'Gift', 'income', 'ultramarine'), T('t-side', 'Side gig', 'income', 'ultramarine'),
   T('t-residual', 'Residuals', 'expense', 'sky'), T('t-rent', 'Rent', 'expense', 'yellow', true),
   T('t-daily', 'Daily expenses', 'expense', 'red', true), T('t-saving', 'Saving', 'expense', 'green'),
@@ -56,7 +58,7 @@ const DEFAULT_CATS: [string, string, ColorName, string[]][] = [
   ['bills', 'Bills', 'sky', ['Transport', 'Admin']],
   ['household', 'Haushaltwaren', 'purple', []],
 ];
-export const defaultTypes = (): Type[] => DEFAULT_TYPES.map((t) => ({ ...t }));
+export const defaultTypes = (): Type[] => DEFAULT_TYPES.map((t) => ({ ...t, icon: guessIcon(t.name), trip: false }));
 export const defaultCats = (): Cat[] => DEFAULT_CATS.map(([id, name, color]) => ({ id: `c-${id}`, type: 't-daily', name, color, icon: guessIcon(name) }));
 export const defaultSubs = (): Sub[] => DEFAULT_CATS.flatMap(([id, , , subs]) => subs.map((name) => ({ id: `s-${id}-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, cat: `c-${id}`, name, icon: guessIcon(name) })));
 export const emptyData = (): BankData => ({ v: 1, currency: 'EUR', types: defaultTypes(), cats: defaultCats(), subs: defaultSubs(), entries: [] });
@@ -64,7 +66,7 @@ export const clone = (d: BankData): BankData => structuredClone(d);
 export const cleanName = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, LIMITS.name);
 
 // ---- pictures: a sticker for each category and sub-category (changeable in the category's dialog) ----
-// What a new one starts with, guessed from its name (the first pattern that fits), the star when none does. Every name is a sticker
+// What a new one starts with (a type, a category, a sub-category), guessed from its name (the first pattern that fits), the star when none does. Every name is a sticker
 // of Kitty Gallery; one that is gone shows as a heart (see pickable in shared/stickers.ts).
 const GUESS: [RegExp, string][] = [
   [/restaurant|dinner|lunch|eating out|takeaway|fast food/i, 'burger'], [/grocer|supermarket|market/i, 'carrot'], [/dessert|sweet|cake|bakery/i, 'cake'],
@@ -80,7 +82,7 @@ export const guessIcon = (name: string): string => GUESS.find(([re]) => re.test(
 const cleanIcon = (v: unknown) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v) ? v : '');
 // The sticker an entry wears: its sub-category's, else its category's, else one for its type.
 export const iconOfEntry = (d: BankData, e: Pick<Entry, 'type' | 'cat' | 'sub'>): string =>
-  subOf(d, e.sub)?.icon || catOf(d, e.cat)?.icon || guessIcon(typeOf(d, e.type)?.name ?? '');
+  subOf(d, e.sub)?.icon || catOf(d, e.cat)?.icon || typeOf(d, e.type)?.icon || guessIcon(typeOf(d, e.type)?.name ?? '');
 const sameName = (a: string, b: string) => cleanName(a).toLowerCase() === cleanName(b).toLowerCase();
 
 // ---- lookups ----
@@ -153,18 +155,36 @@ export function editEntry(d: BankData, id: string, input: EntryInput): BankData 
   if (!e || !entryOf(d, id)) return null;
   return { ...d, entries: d.entries.map((x) => (x.id === id ? { id, ...e } : x)) };
 }
+// What to change in several entries at once: a field left out (undefined) stays as each entry has it. cat and sub: '' is none. A category or
+// sub-category that no longer fits the entry's type (or category) is dropped, as when one entry is changed. An entry whose kind the type does
+// not fit is left as it was.
+export interface EntryPatch { note?: string; type?: string; cat?: string; sub?: string; event?: string }
+export function editEntries(d: BankData, ids: Iterable<string>, p: EntryPatch): { data: BankData; changed: number } {
+  const want = new Set(ids);
+  let changed = 0;
+  const entries = d.entries.map((x) => {
+    if (!want.has(x.id)) return x;
+    const { id, ...rest } = x;
+    const e = fit(d, { ...rest, ...(p.note !== undefined && { note: p.note }), ...(p.type !== undefined && { type: p.type }), ...(p.cat !== undefined && { cat: p.cat }),
+      ...(p.sub !== undefined && { sub: p.sub }), ...(p.event !== undefined && { event: p.event }) });
+    if (!e) return x;
+    changed++;
+    return { id, ...e };
+  });
+  return { data: changed ? { ...d, entries } : d, changed };
+}
 export const removeEntry = (d: BankData, id: string): BankData => ({ ...d, entries: d.entries.filter((e) => e.id !== id) });
 export const setCurrency = (d: BankData, cur: string): BankData => ((CURRENCIES as readonly string[]).includes(cur) ? { ...d, currency: cur } : d);
 
-export interface TypeEdit { name: string; kind: Kind; color: string; spend: boolean }
-// Adds a type (id null) or changes one (its kind stays). null when the name is empty or taken, or there are too many.
-export function saveType(d: BankData, id: string | null, e: TypeEdit): { data: BankData; id: string } | null {
+export interface TypeEdit { name: string; kind: Kind; color: string; spend: boolean; icon?: string; trip?: boolean }
+// Adds a type (id null; fixedId: the id it is to have) or changes one (its kind stays). null when the name is empty or taken, or there are too many.
+export function saveType(d: BankData, id: string | null, e: TypeEdit, fixedId?: string): { data: BankData; id: string } | null {
   const name = cleanName(e.name), old = id ? typeOf(d, id) : undefined;
   if (!name || (id && !old) || d.types.some((t) => t.id !== id && t.kind === (old?.kind ?? e.kind) && sameName(t.name, name))) return null;
   const color = (COLOR_NAMES as string[]).includes(e.color) ? (e.color as ColorName) : 'grey';
-  if (old) return { data: { ...d, types: d.types.map((t) => (t.id === old.id ? { ...t, name, color, spend: old.kind === 'expense' && e.spend } : t)) }, id: old.id };
+  if (old) return { data: { ...d, types: d.types.map((t) => (t.id === old.id ? { ...t, name, color, spend: old.kind === 'expense' && e.spend, icon: cleanIcon(e.icon) || old.icon || guessIcon(name), trip: e.trip ?? old.trip } : t)) }, id: old.id };
   if (d.types.length >= LIMITS.types) return null;
-  const type: Type = { id: newId(), name, kind: e.kind, color, spend: e.kind === 'expense' && e.spend };
+  const type: Type = { id: fixedId || newId(), name, kind: e.kind, color, spend: e.kind === 'expense' && e.spend, icon: cleanIcon(e.icon) || guessIcon(name), trip: e.trip === true };
   return { data: { ...d, types: [...d.types, type] }, id: type.id };
 }
 // Deletes a type with its categories; its entries move to the first other type of the same kind. null for the last type of a kind.
@@ -178,22 +198,22 @@ export function deleteType(d: BankData, id: string): BankData | null {
   };
 }
 
-export interface CatEdit { name: string; color: string; icon?: string; subs: { id?: string; name: string; icon?: string }[] }
+export interface CatEdit { name: string; color: string; icon?: string; subs: { id?: string; add?: string; name: string; icon?: string }[] }
 // Adds a category to a type (id null) or changes one, with its sub-categories as they are now: one without an id is new, one that is
 // left out is deleted (its entries keep the category and lose the sub-category).
-export function saveCat(d: BankData, type: string, id: string | null, e: CatEdit): { data: BankData; id: string } | null {
+export function saveCat(d: BankData, type: string, id: string | null, e: CatEdit, fixedId?: string): { data: BankData; id: string } | null {
   const name = cleanName(e.name), old = id ? catOf(d, id) : undefined;
   if (!name || !typeOf(d, type) || (id && (!old || old.type !== type))) return null;
   if (d.cats.some((c) => c.id !== id && c.type === type && sameName(c.name, name))) return null;
   if (!old && d.cats.length >= LIMITS.cats) return null;
   const color = (COLOR_NAMES as string[]).includes(e.color) ? (e.color as ColorName) : 'grey';
-  const cid = old?.id ?? newId();
+  const cid = old?.id ?? (fixedId || newId());
   const had = new Set(subsOf(d, cid).map((s) => s.id)), seen = new Set<string>(), subs: Sub[] = [];
   for (const s of e.subs) {
     const n = cleanName(s.name);
     if (!n || seen.has(n.toLowerCase())) continue;
     seen.add(n.toLowerCase());
-    const sid = s.id && had.has(s.id) ? s.id : newId();
+    const sid = (s.id && had.has(s.id) ? s.id : s.add) || newId();   // add: the id a new sub-category is to have
     subs.push({ id: sid, cat: cid, name: n, icon: cleanIcon(s.icon) || d.subs.find((x) => x.id === sid)?.icon || guessIcon(n) });
   }
   const others = d.subs.filter((s) => s.cat !== cid);
@@ -214,6 +234,18 @@ export const deleteCat = (d: BankData, id: string): BankData => ({
 });
 
 // =================== sums ===================
+// The ledger as the charts see it: without the business trips (types ticked as such), which only count in the balance and in tripTotals.
+export const withoutTrips = (d: BankData): BankData => (d.types.some((t) => t.trip) ? { ...d, entries: d.entries.filter((e) => !typeOf(d, e.type)?.trip) } : d);
+// What the business trips cost and what came back for them. More back than spent is a surplus.
+export function tripTotals(d: BankData): { count: number; spent: number; back: number; net: number } {
+  let count = 0, spent = 0, back = 0;
+  for (const e of d.entries) {
+    if (!typeOf(d, e.type)?.trip) continue;
+    count++;
+    if (e.kind === 'income') back += e.cents; else spent += e.cents;
+  }
+  return { count, spent, back, net: back - spent };
+}
 export interface Slice { key: string; label: string; color: string; value: number }
 export type Level = 'type' | 'cat' | 'sub';
 export const sum = (list: { cents: number }[]) => list.reduce((s, e) => s + e.cents, 0);
@@ -273,43 +305,63 @@ export function averageMonths(d: BankData, now = nowMonth()): number {
 }
 
 // ---- the Sankey: where the money came from and where it went ----
+// Five columns, any of which can be left out (the screen lets a person choose): the income types, Income (which joins what came in to what
+// went out), the expense types, the categories and the sub-categories. Columns that are shown are joined to the next one that is shown.
+export type Layer = 'in' | 'hub' | 'type' | 'cat' | 'sub';
+export const LAYERS: readonly Layer[] = ['in', 'hub', 'type', 'cat', 'sub'];
+export const LAYER_LABEL: Record<Layer, string> = { in: 'Income type', hub: 'Income', type: 'Expense type', cat: 'Category', sub: 'Sub-category' };
 export interface FlowNode { id: string; label: string; color: string; col: number; value: number }
 export interface FlowLink { from: string; to: string; value: number; color: string }
-export interface Flow { nodes: FlowNode[]; links: FlowLink[] }
+export interface Flow { nodes: FlowNode[]; links: FlowLink[]; layers: Layer[] }   // layers: the columns drawn, left to right
 export const LEFT_OVER = 'left-over', SHORTFALL = 'shortfall';
-// Income types → Income → expense types → categories → sub-categories, all entries. What is left over after the expenses is a
-// node of its own; when more went out than came in, the difference comes in as a "Shortfall", so every node adds up.
-export function flow(d: BankData, entries = d.entries): Flow {
-  const nodes: FlowNode[] = [], links: FlowLink[] = [];
-  const node = (id: string, label: string, color: string, col: number, value: number) => nodes.push({ id, label, color, col, value });
-  const link = (from: string, to: string, value: number, color: string) => { if (value > 0) links.push({ from, to, value, color }); };
+// What is left over after the expenses is a node of its own; when more went out than came in, the difference comes in as a "Shortfall", so
+// every node adds up. An entry without a category (or sub-category) ends at the last column it has, unless that column is the first one
+// shown: then it is a "No category" node of its own, so nothing is missing. Without the Income column, money in and money out are not joined.
+export function flow(d: BankData, entries = d.entries, show: readonly Layer[] = LAYERS): Flow {
+  const layers = LAYERS.filter((l) => show.includes(l)), col = (l: Layer) => layers.indexOf(l);
+  const nodes = new Map<string, FlowNode>(), links = new Map<string, FlowLink>();
   const grey = colorOf('grey');
+  const node = (id: string, label: string, color: string, l: Layer, value: number) => {
+    const n = nodes.get(id);
+    if (n) n.value += value; else nodes.set(id, { id, label, color, col: col(l), value });
+  };
+  const link = (from: string, to: string, value: number, color: string) => {
+    if (!(value > 0)) return;
+    const k = `${from}>${to}`, l = links.get(k);
+    if (l) l.value += value; else links.set(k, { from, to, value, color });
+  };
   const inc = entries.filter((e) => e.kind === 'income'), exp = entries.filter((e) => e.kind === 'expense');
-  const I = sum(inc), E = sum(exp), hub = Math.max(I, E);
-  if (!hub) return { nodes, links };
-  for (const t of typesOf(d, 'income')) {
-    const v = sum(inc.filter((e) => e.type === t.id));
-    if (v) { node(`i:${t.id}`, t.name, colorOf(t.color), 0, v); link(`i:${t.id}`, 'hub', v, colorOf(t.color)); }
-  }
-  if (E > I) { node(SHORTFALL, 'Shortfall', grey, 0, E - I); link(SHORTFALL, 'hub', E - I, grey); }
-  node('hub', 'Income', colorOf('ultramarine'), 1, hub);
-  for (const t of typesOf(d, 'expense')) {
-    const mine = exp.filter((e) => e.type === t.id), v = sum(mine);
-    if (!v) continue;
-    const color = colorOf(t.color);
-    node(`e:${t.id}`, t.name, color, 2, v); link('hub', `e:${t.id}`, v, color);
-    for (const c of catsOf(d, t.id)) {
-      const cm = mine.filter((e) => e.cat === c.id), cv = sum(cm);
-      if (!cv) continue;
-      node(`c:${c.id}`, c.name, colorOf(c.color), 3, cv); link(`e:${t.id}`, `c:${c.id}`, cv, colorOf(c.color));
-      for (const s of subsOf(d, c.id)) {
-        const sv = sum(cm.filter((e) => e.sub === s.id));
-        if (sv) { node(`s:${s.id}`, s.name, colorOf(c.color), 4, sv); link(`c:${c.id}`, `s:${s.id}`, sv, colorOf(c.color)); }
-      }
+  const I = sum(inc), E = sum(exp);
+  const spend = (['type', 'cat', 'sub'] as const).filter((l) => layers.includes(l));   // the expense columns shown
+  const hub = layers.includes('hub') ? (spend.length ? Math.max(I, E) : I) : 0;
+  // the node an expense belongs to in a column (null: it has none there)
+  const at = (l: 'type' | 'cat' | 'sub', e: Entry, first: boolean): { id: string; label: string; color: string } | null => {
+    const t = typeOf(d, e.type), c = catOf(d, e.cat), s = subOf(d, e.sub);
+    if (l === 'type') return { id: `e:${e.type}`, label: t?.name ?? 'Other', color: colorOf(t?.color ?? 'grey') };
+    if (l === 'cat') return c ? { id: `c:${c.id}`, label: c.name, color: colorOf(c.color) } : first ? { id: 'c:none', label: 'No category', color: grey } : null;
+    return s && c ? { id: `s:${s.id}`, label: s.name, color: colorOf(c.color) } : first ? { id: 's:none', label: 'No sub-category', color: grey } : null;
+  };
+  if (layers.includes('in')) {
+    for (const e of inc) {
+      const t = typeOf(d, e.type), color = colorOf(t?.color ?? 'grey');
+      node(`i:${e.type}`, t?.name ?? 'Other', color, 'in', e.cents);
+      if (hub) link(`i:${e.type}`, 'hub', e.cents, color);
     }
+    if (hub && spend.length && E > I) { node(SHORTFALL, 'Shortfall', grey, 'in', E - I); link(SHORTFALL, 'hub', E - I, grey); }
   }
-  if (I > E) { node(LEFT_OVER, 'Left over', grey, 2, I - E); link('hub', LEFT_OVER, I - E, grey); }
-  return { nodes, links };
+  if (hub) node('hub', 'Income', colorOf('ultramarine'), 'hub', hub);
+  spend.forEach((l, i) => {
+    const prev = spend[i - 1];
+    for (const e of exp) {
+      const me = at(l, e, i === 0);
+      if (!me) continue;
+      node(me.id, me.label, me.color, l, e.cents);
+      if (prev) { const from = at(prev, e, false); if (from) link(from.id, me.id, e.cents, me.color); }
+      else if (hub) link('hub', me.id, e.cents, me.color);
+    }
+  });
+  if (hub && spend.length && I > E) { node(LEFT_OVER, 'Left over', grey, spend[0], I - E); link('hub', LEFT_OVER, I - E, grey); }
+  return { nodes: [...nodes.values()], links: [...links.values()], layers };
 }
 
 // =================== reading a saved file ===================
@@ -326,7 +378,7 @@ export function sanitize(raw: unknown): BankData {
     const id = safeId(t.id), name = cleanName(str(t.name)), kind = t.kind === 'income' ? 'income' : t.kind === 'expense' ? 'expense' : null;
     if (!id || !name || !kind || ids.has(id)) continue;
     ids.add(id);
-    out.types.push({ id, name, kind, color: color(t.color), spend: kind === 'expense' && t.spend === true });
+    out.types.push({ id, name, kind, color: color(t.color), spend: kind === 'expense' && t.spend === true, icon: cleanIcon(t.icon) || guessIcon(name), trip: t.trip === true });
   }
   if (!out.types.length) return emptyData();
   for (const kind of ['income', 'expense'] as const) {   // each kind keeps at least one type

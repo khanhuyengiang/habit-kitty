@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addBook, deleteBook, emptyFile, renameBook, sanitizeFile, setArchived, withData } from './books.ts';
-import { addEntry, emptyData, saveType } from './model.ts';
+import { addBook, bookOf, deleteCatAll, deleteTypeAll, emptyFile, deleteBook, renameBook, sanitizeFile, saveCatAll, saveTypeAll, setArchived, withData } from './books.ts';
+import { addEntry, catsOf, emptyData, saveType, subsOf, typeOf } from './model.ts';
 
 describe('ledgers', () => {
   it('starts with one, Main', () => {
@@ -74,5 +74,45 @@ describe('reading a saved file', () => {
     expect(sanitizeFile({ v: 2, books: [] })).toEqual(emptyFile());
     const dup = sanitizeFile({ v: 2, books: [{ id: 'a', name: 'X', data: {} }, { id: 'a', name: 'Y', data: {} }, { id: 'b', name: 'x', data: {} }] });
     expect(dup.books.map((b) => [b.id, b.name])).toEqual([['a', 'X'], ['b', 'x 2']]);
+  });
+});
+
+describe('types, categories and sub-categories across ledgers', () => {
+  const two = () => {
+    const f = emptyFile(), r = addBook(f, 'Germany', 'EUR', f.books[0].data)!;
+    return { file: r.file, de: r.id };
+  };
+  it('changes a type, a category and its sub-categories in every ledger, unless it is for this one only', () => {
+    const { file, de } = two();
+    const t = saveTypeAll(file, 'main', 't-rent', { name: 'Housing', kind: 'expense', color: 'orange', spend: true, icon: 'home' }, false)!;
+    expect(typeOf(bookOf(t.file, de)!.data, 't-rent')).toMatchObject({ name: 'Housing', color: 'orange' });
+    const only = saveTypeAll(file, 'main', 't-rent', { name: 'Housing', kind: 'expense', color: 'orange', spend: true }, true)!;
+    expect(typeOf(bookOf(only.file, de)!.data, 't-rent')!.name).toBe('Rent');
+    const c = saveCatAll(file, 'main', 't-daily', 'c-food', { name: 'Eating', color: 'red', subs: [{ id: 's-food-groceries', name: 'Shops' }, { name: 'Snacks' }] }, false)!;
+    const there = bookOf(c.file, de)!.data;
+    expect(catsOf(there, 't-daily').find((x) => x.id === 'c-food')!.name).toBe('Eating');
+    expect(subsOf(there, 'c-food').map((x) => x.name)).toEqual(['Shops', 'Snacks']);   // renamed, added, and Restaurant and Desserts deleted
+    expect(subsOf(bookOf(c.file, 'main')!.data, 'c-food').map((x) => x.id)).toEqual(subsOf(there, 'c-food').map((x) => x.id));   // a new one has the same id everywhere
+  });
+  it('adds a new type everywhere, with the same id, or in one ledger only', () => {
+    const { file, de } = two();
+    const all = saveTypeAll(file, 'main', null, { name: 'Pets', kind: 'expense', color: 'pink', spend: true }, false)!;
+    expect(typeOf(bookOf(all.file, de)!.data, all.id)!.name).toBe('Pets');
+    const one = saveTypeAll(file, 'main', null, { name: 'Pets', kind: 'expense', color: 'pink', spend: true }, true)!;
+    expect(typeOf(bookOf(one.file, de)!.data, one.id)).toBeUndefined();
+  });
+  it('finds the same item by name when ids differ, keeps what a ledger has of its own, and leaves archived ledgers alone', () => {
+    const { file, de } = two();
+    const mine = saveCatAll(file, 'main', 't-daily', null, { name: 'Sport', color: 'teal', subs: [{ name: 'Gym' }] }, true)!.file;
+    const theirs = saveCatAll(mine, de, 't-daily', null, { name: 'Sport', color: 'teal', subs: [{ name: 'Climbing' }] }, true)!.file;   // another id, same name
+    const sport = (f: typeof file, id: string) => catsOf(bookOf(f, id)!.data, 't-daily').find((x) => x.name === 'Sport')!;
+    const next = saveCatAll(theirs, 'main', 't-daily', sport(theirs, 'main').id, { name: 'Sport', color: 'green', subs: [{ id: subsOf(bookOf(theirs, 'main')!.data, sport(theirs, 'main').id)[0].id, name: 'Gym' }, { name: 'Pool' }] }, false)!.file;
+    expect(sport(next, de).color).toBe('green');
+    expect(subsOf(bookOf(next, de)!.data, sport(next, de).id).map((x) => x.name).sort()).toEqual(['Climbing', 'Gym', 'Pool']);
+    const old = setArchived(theirs, de, true)!;
+    const after = saveCatAll(old, 'main', 't-daily', sport(old, 'main').id, { name: 'Sport', color: 'green', subs: [] }, false)!.file;
+    expect(sport(after, de).color).toBe('teal');
+    expect(deleteCatAll(theirs, 'main', sport(theirs, 'main').id, false).books.every((b) => !catsOf(b.data, 't-daily').some((x) => x.name === 'Sport'))).toBe(true);
+    expect(deleteTypeAll(file, 'main', 't-rent', false)!.books.every((b) => !typeOf(b.data, 't-rent'))).toBe(true);
   });
 });

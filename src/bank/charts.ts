@@ -2,15 +2,16 @@
 // text, grid lines and the page behind take the app's own variables through the classes .bk-t, .bk-m and .bk-g (see web/bank.html),
 // so light and dark both read.
 import { esc } from '../shared/html.ts';
-import { colorOf, money, moneyShort, monthLabel, type Flow, type MonthRow, type Slice } from './model.ts';
+import { LAYER_LABEL, colorOf, money, moneyShort, monthLabel, type Flow, type MonthRow, type Slice } from './model.ts';
 
 const f1 = (n: number) => Math.round(n * 10) / 10;
 
 // ---- Sankey ----
-const SW = 1000, NODE_W = 12, LABEL_W = 178, SLOT_MIN = 17, GAP = 5, COLS = 5;
+const SW = 1000, NODE_W = 12, LABEL_W = 178, SLOT_MIN = 17, GAP = 5;
+// One column for each of the layers the flow has (see flow in ./model.ts): as few as one, as many as five.
 export function sankeySvg(flow: Flow, cur: string): string {
-  const { nodes, links } = flow;
-  if (!nodes.length) return '';
+  const { nodes, links, layers } = flow, COLS = layers.length;
+  if (!nodes.length || !COLS) return '';
   const cols: typeof nodes[] = Array.from({ length: COLS }, () => []);
   for (const n of nodes) cols[n.col].push(n);
   for (const c of cols) c.sort((a, b) => b.value - a.value);
@@ -21,7 +22,7 @@ export function sankeySvg(flow: Flow, cur: string): string {
   let k = (H - 24) / biggest;
   const slots = (c: typeof nodes) => c.reduce((s, n) => s + Math.max(n.value * k, SLOT_MIN) + GAP, -GAP);
   for (let i = 0; i < 40 && Math.max(...cols.map(slots)) > H - 8; i++) k *= 0.93;
-  const colX = (i: number) => 2 + (i * (SW - LABEL_W - NODE_W - 4)) / (COLS - 1);
+  const colX = (i: number) => 2 + (COLS > 1 ? (i * (SW - LABEL_W - NODE_W - 4)) / (COLS - 1) : 0);
   const pos = new Map<string, { x: number; y: number; h: number; col: number; out: number; in: number }>();
   cols.forEach((c, i) => {
     let y = (H - slots(c)) / 2;
@@ -47,9 +48,8 @@ export function sankeySvg(flow: Flow, cur: string): string {
     return `<rect x="${f1(p.x)}" y="${f1(p.y)}" width="${NODE_W}" height="${f1(p.h)}" fill="${n.color}"/>`
       + `<text class="bk-t" x="${f1(p.x + NODE_W + 6)}" y="${f1(p.y + p.h / 2)}" dominant-baseline="central">${esc(n.label)} <tspan class="bk-m">${esc(moneyShort(n.value, cur))}</tspan></text>`;
   }).join('');
-  const heads = ['Income type', 'Income', 'Expense type', 'Category', 'Sub-category'];
-  const titles = heads.map((h, i) => (cols[i].length ? `<text class="bk-m bk-h" x="${f1(colX(i))}" y="12">${h}</text>` : '')).join('');
-  return `<svg class="bk-svg" viewBox="0 0 ${SW} ${H + 16}" role="img" aria-label="Sankey diagram of all money, from income types through income to expense types, categories and sub-categories"><g transform="translate(0 16)">${ribbons}${boxes}</g>${titles}</svg>`;
+  const titles = layers.map((l, i) => (cols[i].length ? `<text class="bk-m bk-h" x="${f1(colX(i))}" y="12">${LAYER_LABEL[l]}</text>` : '')).join('');
+  return `<svg class="bk-svg" viewBox="0 0 ${SW} ${H + 16}" role="img" aria-label="Sankey diagram of the money: ${esc(layers.map((l) => LAYER_LABEL[l].toLowerCase()).join(', '))}"><g transform="translate(0 16)">${ribbons}${boxes}</g>${titles}</svg>`;
 }
 type FlowLinkKey = Flow['links'][number];
 const label = (nodes: Flow['nodes'], id: string) => nodes.find((n) => n.id === id)?.label ?? '';

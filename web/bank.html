@@ -9,24 +9,32 @@
 .bank .expense, .bk-dialog .expense { color: var(--bad); }
 .bk-tabs, .bank .seg { width: 100%; }
 /* the balance, and this month in and out */
-.bk-sum { grid-template-columns: 1fr auto; align-items: end; gap: var(--s3); }
+.bk-sum { grid-template-columns: 1fr auto; align-items: stretch; gap: var(--s3); }
 .bk-sum > div { display: grid; gap: var(--px); }
 .bk-big { font: 700 38px/1.1 var(--font); }
 .bk-month { justify-items: end; font-size: 20px; font-weight: 700; }
-.bk-books { display: flex; gap: var(--s3); align-items: center; }
-.bk-books .field { flex: 1; }
+.bk-name { justify-self: start; max-width: 100%; padding: 0; background: none; border: 0; color: var(--ink); font: 700 20px/1.2 var(--font); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.bk-month { align-content: space-between; }
+.bk-bookrow { display: flex; gap: var(--s2); align-items: stretch; }
+.bk-bookrow .bk-main { flex: 1; width: auto; }
+.bk-main { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .bk-main.static { cursor: default; }
 .bk-main.static:hover { border-color: var(--line); }
 .bk-archived { background: var(--warn-bg); color: var(--warn-ink); }
 .bk-archived .muted { color: inherit; }
 .bk-archived p { margin: 0; }
-.bk-search { flex: 1; min-width: calc(40 * var(--u)); }
 /* the list, like a bank app's: a day, then its entries, each with its amount on the right */
 .bk-day { display: grid; gap: var(--s2); }
 .bk-day h4 { display: flex; justify-content: space-between; gap: var(--s3); font-size: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); position: sticky; top: 0; z-index: 1; padding: var(--s1) 0; background: var(--bg); }
 .bk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
 .bk-main { width: 100%; display: flex; align-items: center; gap: var(--s3); text-align: left; padding: var(--s3); background: var(--surface2); border: var(--px) solid var(--line); color: var(--ink); font: inherit; cursor: pointer; }
 .bk-main:hover { border-color: var(--edge); }
+/* picking several entries: a box before each, and a bar saying how many */
+.bk-box { flex: none; width: calc(7 * var(--u)); height: calc(7 * var(--u)); border: var(--bw) solid var(--edge); background: var(--surface); display: grid; place-items: center; color: var(--accent-ink); font-weight: 700; }
+.bk-main.picked { border-color: var(--accent-edge); background: var(--accent-soft); }
+.bk-main.picked .bk-box { background: var(--accent); border-color: var(--accent-edge); }
+.bk-selbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); position: sticky; top: 0; z-index: 2; }
+.bk-selbar b { flex: 1; min-width: max-content; }
 .bk-dot { flex: none; width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 50%; display: grid; place-items: center; background: var(--k); color: var(--accent-ink); font-size: 22px; font-weight: 700; }
 .bk-dot.sq { border-radius: 0; }
 /* a category's or sub-category's sticker, in its colour */

@@ -2,7 +2,7 @@
 import { iconSvg } from './art.ts';
 import { UI_ICONS } from './stickers.ts';
 import { monoSvg } from './pixelart.ts';
-import { esc } from './html.ts';
+import { esc, options } from './html.ts';
 import { getLocal, setLocal } from './local.ts';
 import { paintBackdrop } from './backdrop.ts';
 
@@ -64,6 +64,30 @@ export function showToast(el: HTMLElement, text: string) {
   toastTimers.set(el, window.setTimeout(() => (el.hidden = true), 3200));
 }
 
+// The toast of the apps with Undo: the message, and Undo (and Cancel, which puts the notice away) when the change can be
+// undone. It stays longer then. Each app keeps its own element; the returned function shows a message in it.
+export function undoToaster(id: string, withCancel = false) {
+  let timer = 0;
+  return (text: string, canUndo = false) => {
+    const el = document.getElementById(id)!;
+    el.innerHTML = `${esc(text)}${canUndo ? ' <button class="linkish" type="button" data-action="undo">Undo</button>'
+      + (withCancel ? ' <button class="linkish" type="button" data-action="undo-hide">Cancel</button>' : '') : ''}`;
+    el.hidden = false;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => (el.hidden = true), canUndo ? 6000 : 3200);
+  };
+}
+// The title bar every app draws: its name and the Home, Player and Settings buttons.
+export const appBar = (name: string) => titleBar(name, '', homeButton() + playerButton() + settingsButton());
+// `commit` for an app whose changes can fail (the model returns null): changes the data, then offers Undo.
+export const makeCommit = <D>(change: (next: D, label: string) => unknown, toast: (text: string, canUndo?: boolean) => void) =>
+  (next: D | null, label: string, failure = 'Nothing changed.'): boolean => {
+    if (!next) { toast(failure); return false; }
+    change(next, label);
+    toast(label, true);
+    return true;
+  };
+
 // ---- putting things in order ----
 // The two buttons that move one thing up or down a list (data-action, data-id, data-by -1 or 1); the first can't go up, the
 // last can't go down. Pawchievement's side quests and Kitty Mart's categories use them.
@@ -73,9 +97,18 @@ export const moveButtons = (action: string, id: string, label: string, first: bo
 // The Filter button (with how many settings differ from the default) and a choice in its panel, a <select> that carries
 // data-filter="name". Pawchievement's collection and the notes use them; the panel is .filter-panel / .filter-grid (page.html).
 export const filterButton = (open: boolean, changed: number, action = 'toggle-filter') =>
-  `<button class="btn${changed ? ' on' : ''}" type="button" data-action="${action}" aria-expanded="${open}" aria-controls="filter-panel">${monoSvg(UI_ICONS.filter)} Filter${changed ? ` (${changed})` : ''}</button>`;
+  `<button class="btn${changed ? ' on' : ''}" type="button" data-action="${action}" aria-expanded="${open}" aria-controls="filter-panel" aria-label="Filter${changed ? ` (${changed} on)` : ''}">${monoSvg(UI_ICONS.filter)}${changed ? ` <span class="num">${changed}</span>` : ''}</button>`;
+// The panel under the toolbar: its choices (filterSelect, in a grid), anything extra, then Reset (disabled while nothing is
+// filtered) and Done. The actions are the app's own, the same ones its Filter button toggles.
+export const filterPanel = (choices: string, changed: number, resetAction: string, doneAction: string, extra = '') =>
+  `<div class="panel filter-panel" id="filter-panel"><div class="filter-grid">${choices}</div>${extra}
+    <div class="btns end"><button class="btn small" type="button" data-action="${resetAction}" ${changed ? '' : 'disabled'}>Reset</button><button class="btn small primary" type="button" data-action="${doneAction}">Done</button></div></div>`;
+// A search box; the app listens for `input` on its id.
+export const searchField = (id: string, placeholder: string, value: string, label = placeholder) =>
+  `<label class="field"><input type="search" id="${id}" placeholder="${esc(placeholder)}" value="${esc(value)}" autocomplete="off" aria-label="${esc(label)}"></label>
+`.trim();
 export const filterSelect = (name: string, label: string, opts: [string, string][], cur: string) =>
-  `<div class="field"><label for="v-${name}">${label}</label><select id="v-${name}" data-filter="${name}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+  `<div class="field"><label for="v-${name}">${label}</label><select id="v-${name}" data-filter="${name}">${options(opts, cur)}</select></div>`;
 
 // A list to put in order: each row's name (and picture), with its up and down buttons (see moveButtons).
 export const orderList = (action: string, rows: { id: string; name: string; pic?: string; style?: string }[]) =>

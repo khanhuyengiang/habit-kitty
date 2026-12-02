@@ -16,7 +16,7 @@ import { BACKUP_PREFIX, backupStatus, markDirty, nativeBackups, saveBackupToDevi
 import { platformRepo } from './save.ts';
 import { onAppShown, onShown, shownApp } from '../shared/apps.ts';
 import { $, esc, plural } from '../shared/html.ts';
-import { filterButton, filterSelect, homeButton, moveButtons, playerButton, refocusMove, settingsButton, showToast, titleBar } from '../shared/ui.ts';
+import { filterButton, filterPanel, filterSelect, homeButton, moveButtons, playerButton, refocusMove, settingsButton, showToast, titleBar } from '../shared/ui.ts';
 import { meterHtml } from '../shared/meter.ts';
 import { lvLine } from '../shared/stat-lines.ts';
 import { paintBackdrop } from '../shared/backdrop.ts';
@@ -330,16 +330,14 @@ function questHtml(id: string): string {
   }
   const changed = (Object.keys(DEFAULT_VIEW) as (keyof Filter)[]).filter((k) => view[k] !== DEFAULT_VIEW[k]).length;
   const sel = filterSelect;
-  const panel = filterFor === key ? `<div class="panel filter-panel" id="filter-panel"><div class="filter-grid">
+  const panel = filterFor === key ? filterPanel(`
       ${sel('status', 'Show', [['all', 'Everything'], ['completed', 'Unlocked'], ['planned', 'Locked']], view.status)}
       ${sel('quest', 'Main quest', [['', 'All main quests'], ...quests.map((m): [string, string] => [m.id, m.title]), ...(q?.archivedAt ? [[q.id, `${q.title} (archived)`] as [string, string]] : [])], id)}
       ${sel('side', 'Side quest', [['all', 'All'], ['none', 'No side quest'], ...allSides.map((s): [string, string] => [s.id, sideName(s)])], view.side)}
       ${tags.length ? sel('tag', 'Tag', [['all', 'All tags'], ...tags.map((t): [string, string] => [t, `#${t}`])], view.tag) : ''}
       ${sel('group', 'Group by', [['side', 'Side quest'], ...(id ? [] : [['quest', 'Main quest'] as [string, string]]), ['month', 'Month'], ['none', 'No grouping']], view.group)}
-      ${sel('sort', 'Sort by', [['time', 'Time'], ['name', 'Name'], ['rarity', 'Rarity']], view.sort)}</div>
-      <div class="save-filter"><label class="check"><input type="checkbox" data-filter-save ${savedView ? 'checked' : ''}><span>Save this filter setting</span></label>
-        <p class="hint">Uses these settings on every page, and remembers them next time.</p></div>
-      <div class="btns end"><button class="btn small" data-action="clear-filters" ${changed ? '' : 'disabled'}>Reset</button><button class="btn small primary" data-action="toggle-filter">Done</button></div></div>` : '';
+      ${sel('sort', 'Sort by', [['time', 'Time'], ['name', 'Name'], ['rarity', 'Rarity']], view.sort)}`, changed, 'clear-filters', 'toggle-filter', `<div class="save-filter"><label class="check"><input type="checkbox" data-filter-save ${savedView ? 'checked' : ''}><span>Save this filter setting</span></label>
+        <p class="hint">Uses these settings on every page, and remembers them next time.</p></div>`) : '';
   const head = q
     ? `<div class="qbar"><button class="btn small" data-action="back">${uiIconSvg('prev')} Back</button>
       <details class="menu"><summary class="btn small">Options</summary><div class="menu-list">

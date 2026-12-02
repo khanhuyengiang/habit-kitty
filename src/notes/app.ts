@@ -12,7 +12,7 @@ import { localDateKey } from '../shared/dates.ts';
 import { makeLayer } from '../shared/layer.ts';
 import { compressPhoto } from '../shared/photo.ts';
 import { sharePicture } from '../shared/snapshot.ts';
-import { filterButton, filterSelect, homeButton, orderList, playerButton, refocusMove, settingsButton, showToast, titleBar } from '../shared/ui.ts';
+import { filterButton, filterPanel, filterSelect, searchField, homeButton, orderList, playerButton, refocusMove, settingsButton, showToast, titleBar } from '../shared/ui.ts';
 import { getLocal, setLocal } from '../shared/local.ts';
 import { goTo } from '../shared/apps.ts';
 import { plural } from '../shared/html.ts';
@@ -124,14 +124,13 @@ function renderList() {
   const open = book ? bookOf(books, book) : undefined;
   if (!open) book = null;
   const changed = (!book && show !== 'all' ? 1 : 0) + (!book && group !== 'covers' ? 1 : 0);   // an open notebook is a page, not a filter (as a quest is in Pawchievement)
-  const panel = filterOpen ? `<div class="panel filter-panel" id="filter-panel"><div class="filter-grid">
+  const panel = filterOpen ? filterPanel(`
       ${filterSelect('show', 'Show', [['all', 'All notes'], ['loose', 'Not in a notebook'], ...books.map((b): [string, string] => [`book:${b.name}`, b.name])], open ? `book:${open.name}` : show)}
-      ${open ? '' : filterSelect('group', 'Group by', [['covers', 'Notebook covers'], ['book', 'Notebook'], ['none', 'No grouping']], group)}</div>
-      <div class="btns end"><button class="btn small" type="button" data-action="notes-filter-reset" ${changed ? '' : 'disabled'}>Reset</button><button class="btn small primary" type="button" data-action="notes-filter">Done</button></div></div>` : '';
+      ${open ? '' : filterSelect('group', 'Group by', [['covers', 'Notebook covers'], ['book', 'Notebook'], ['none', 'No grouping']], group)}`, changed, 'notes-filter-reset', 'notes-filter') : '';
   const head = open ? `<div class="ntools"><button class="btn small" type="button" data-action="book-back">${iconSvg('prev')} Notes</button><span class="grow"></span>
       <button class="btn small" type="button" data-action="book-edit">${uiIconSvg('pencil')} Edit</button></div>
     ${bookTitle(open, 'h2', plural(notesIn(all, open.name).length, 'note'))}` : '';
-  $('notes-body').innerHTML = `${head}<div class="nbar"><label class="field"><input id="notes-search" type="search" placeholder="${open ? `Search ${esc(open.name)}` : 'Search notes'}" autocomplete="off" aria-label="Search notes" value="${esc(query)}"></label>
+  $('notes-body').innerHTML = `${head}<div class="nbar">${searchField('notes-search', open ? `Search ${open.name}` : 'Search notes', query, 'Search notes')}
       <button class="btn primary" type="button" data-action="note-new" ${all.length >= MAX_NOTES ? 'disabled' : ''}>+ New</button></div>
     <div class="tools"><div class="toolbar">${filterButton(filterOpen, changed, 'notes-filter')}<span class="grow"></span>
       ${open ? '' : `${books.length > 1 ? '<button class="btn" type="button" data-action="book-arrange">Arrange</button>' : ''}

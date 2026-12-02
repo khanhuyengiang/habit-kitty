@@ -15,7 +15,7 @@ import { monoSvg } from '../shared/pixelart.ts';
 import { onAppShown, onShown } from '../shared/apps.ts';
 import { $, esc, plural } from '../shared/html.ts';
 import { makeLayer } from '../shared/layer.ts';
-import { closeX, homeButton, orderList, playerButton, refocusMove, settingsButton, titleBar } from '../shared/ui.ts';
+import { closeX, homeButton, orderList, playerButton, refocusMove, settingsButton, titleBar, undoToaster, appBar } from '../shared/ui.ts';
 import { COLOR, tint, winBar } from '../notes/window.ts';
 import { change, onShop, shopData, shopInitialised, shopReady, undo, undoLabel, undoTop } from './data.ts';
 import {
@@ -45,14 +45,7 @@ let hadOpen = false;             // the "Had before" fold
 let pantryView: 'cards' | 'list' = 'cards';   // the pantry's home: a card per category, or everything in one list
 
 // ---- the toast, with Undo when the change can be undone ----
-let toastTimer = 0;
-function toast(text: string, canUndo = false) {
-  const el = $('shop-toast');
-  el.innerHTML = `${esc(text)}${canUndo ? ' <button class="linkish" type="button" data-action="undo">Undo</button> <button class="linkish" type="button" data-action="undo-hide">Cancel</button>' : ''}`;
-  el.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (el.hidden = true), canUndo ? 6000 : 3200);
-}
+const toast = undoToaster('shop-toast', true);
 // The last change's notice ("Changed Egg", with Undo) can be put away with Cancel: it stays away until the next change.
 let hiddenUndo: object | null = null;
 // A change that can be undone, with the toast that offers it.
@@ -60,7 +53,7 @@ const commit = (next: ReturnType<typeof shopData>, label: string, say = label) =
 
 // ---- header ----
 function renderTop() {
-  $('shop-top').innerHTML = titleBar('Mart', '', homeButton() + playerButton() + settingsButton())
+  $('shop-top').innerHTML = appBar('Mart')
     + `<nav class="nav" aria-label="Mart"><div class="seg" role="tablist">${TABS.map(([t, label]) =>
       `<button type="button" role="tab" data-action="shop-tab" data-tab="${t}" aria-selected="${t === tab}">${label}</button>`).join('')}</div></nav>`;
 }

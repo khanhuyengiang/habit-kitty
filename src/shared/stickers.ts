@@ -24,6 +24,7 @@ export const OFFICIAL_UI_ICONS: Readonly<Record<string, string[]>> = {
   lock: ['..ooo..', '.o...o.', '.o...o.', 'ooooooo', 'ooo.ooo', 'ooo.ooo', 'ooooooo'],
   trash: ['..ooo..', 'ooooooo', '.ooooo.', '.o.o.o.', '.o.o.o.', '.o.o.o.', '.ooooo.'],
   archive: ['ooooooo', 'ooooooo', 'o.....o', 'o.ooo.o', 'o.....o', 'ooooooo'],
+  select: ['ooooooo', 'o.....o', 'o...o.o', 'oo.o..o', 'o.o...o', 'o.....o', 'ooooooo'],
   filter: ['ooooooo', '.ooooo.', '..ooo..', '...o...', '...o...', '...oo..'],
 };
 export const UI_ICONS: Record<string, string[]> = { ...OFFICIAL_UI_ICONS };

@@ -88,7 +88,7 @@ export function importCsv(d: BankData, text: string): ImportResult | null {
     if (!type) {
       const kind: Kind = asked === 'income' ? 'income' : asked === 'expense' ? 'expense' : 'expense';
       if (out.types.length >= LIMITS.types) return void res.invalid.push({ line, why: 'too many types' });
-      type = { id: newId(), name: typeName, kind, color: kind === 'income' ? 'ultramarine' : nextColor(out.types.filter((t) => t.kind === kind).map((t) => t.color)), spend: false };
+      type = { id: newId(), name: typeName, kind, color: kind === 'income' ? 'ultramarine' : nextColor(out.types.filter((t) => t.kind === kind).map((t) => t.color)), spend: false, icon: guessIcon(typeName), trip: false };
       out.types.push(type);
       res.madeTypes.push(typeName);
     }

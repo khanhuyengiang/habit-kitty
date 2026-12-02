@@ -1,7 +1,10 @@
 // Kitty Bank's ledgers: separate books, each with its own entries, currency, types, categories and sub-categories, so money in
 // one country (Singapore) is never mixed with money in another (Germany). The file holds all of them; the screen shows one at a time
 // (which one is kept on the device, see ./data.ts). Everything inside a ledger is ./model.ts's BankData.
-import { CURRENCIES, cleanName, emptyData, newId, sanitize, type BankData } from './model.ts';
+import {
+  CURRENCIES, cleanName, deleteCat, deleteType, emptyData, newId, sanitize, saveCat, saveType, subsOf, typeOf, catOf, subOf,
+  type BankData, type CatEdit, type TypeEdit,
+} from './model.ts';
 
 // archived: kept and viewable, but read-only and out of the way (a ledger of a place or a time that is over)
 export interface Book { id: string; name: string; data: BankData; archived?: true }
@@ -55,4 +58,67 @@ export function sanitizeFile(raw: unknown): BankFile {
     books.push({ id, name, data: sanitize(b.data), ...(b.archived === true ? { archived: true as const } : {}) });
   }
   return books.length ? { v: 2, books } : emptyFile();
+}
+
+// ---- types, categories and sub-categories are the same in every ledger, unless a change is for one ledger only ----
+// Each ledger keeps its own list, so a change made in one is made in the others too: to the same item (the same id, or else the one with the
+// same name: ledgers started from each other's lists share ids, ledgers made apart share names). A ledger that has no such item, or where the
+// change would clash (a name already taken), is left as it is, and so is an archived one. What a ledger has of its own stays.
+const typeTwin = (from: BankData, to: BankData, id: string) => {
+  const t = typeOf(from, id);
+  return t && (typeOf(to, id) ?? to.types.find((x) => x.kind === t.kind && sameName(x.name, t.name)));
+};
+const catTwin = (from: BankData, to: BankData, id: string) => {
+  const c = catOf(from, id), tt = c && typeTwin(from, to, c.type);
+  return c && tt ? (catOf(to, id)?.type === tt.id ? catOf(to, id) : to.cats.find((x) => x.type === tt.id && sameName(x.name, c.name))) : undefined;
+};
+const subTwin = (from: BankData, to: BankData, id: string) => {
+  const s = subOf(from, id), ct = s && catTwin(from, to, s.cat);
+  return s && ct ? (subOf(to, id)?.cat === ct.id ? subOf(to, id) : to.subs.find((x) => x.cat === ct.id && sameName(x.name, s.name))) : undefined;
+};
+// The files with `change` made to every other ledger that is in use (it gets that ledger's data, and gives the new data, or null to leave it).
+const others = (f: BankFile, at: string, change: (d: BankData) => BankData | null): BankFile => ({
+  ...f, books: f.books.map((b) => (b.id === at || b.archived ? b : { ...b, data: change(b.data) ?? b.data })),
+});
+const mine = (f: BankFile, at: string) => bookOf(f, at)!.data;
+
+export function saveTypeAll(f: BankFile, at: string, id: string | null, e: TypeEdit, here: boolean): { file: BankFile; id: string } | null {
+  const before = mine(f, at), r = saveType(before, id, e);
+  if (!r) return null;
+  const file = withData(f, at, r.data);
+  if (here) return { file, id: r.id };
+  return { file: others(file, at, (d) => {
+    if (!id) return saveType(d, null, e, r.id)?.data ?? null;
+    const twin = typeTwin(before, d, id);
+    return twin ? saveType(d, twin.id, e)?.data ?? null : null;
+  }), id: r.id };
+}
+export function deleteTypeAll(f: BankFile, at: string, id: string, here: boolean): BankFile | null {
+  const before = mine(f, at), next = deleteType(before, id);
+  if (!next) return null;
+  const file = withData(f, at, next);
+  return here ? file : others(file, at, (d) => { const t = typeTwin(before, d, id); return t ? deleteType(d, t.id) : null; });
+}
+export function saveCatAll(f: BankFile, at: string, type: string, id: string | null, e: CatEdit, here: boolean): { file: BankFile; id: string } | null {
+  const before = mine(f, at), r = saveCat(before, type, id, e);
+  if (!r) return null;
+  const file = withData(f, at, r.data);
+  if (here) return { file, id: r.id };
+  const was = id ? subsOf(before, id) : [], now = subsOf(r.data, r.id);
+  return { file: others(file, at, (d) => {
+    const tt = typeTwin(before, d, type), twin = id ? catTwin(before, d, id) : undefined;
+    if (!tt || (id && !twin)) return null;
+    const ours = twin ? subsOf(d, twin.id) : [];
+    const subs: CatEdit['subs'] = now.map((s) => {
+      const t = was.some((w) => w.id === s.id) ? subTwin(before, d, s.id) : ours.find((x) => sameName(x.name, s.name));   // a new one may be there already
+      return t ? { id: t.id, name: s.name, icon: s.icon } : { add: s.id, name: s.name, icon: s.icon };
+    });
+    const twins = new Set(was.map((w) => subTwin(before, d, w.id)?.id));
+    for (const s of ours) if (!twins.has(s.id) && !subs.some((x) => x.id === s.id)) subs.push({ id: s.id, name: s.name, icon: s.icon });   // its own stay
+    return saveCat(d, tt.id, twin?.id ?? null, { ...e, subs }, r.id)?.data ?? null;
+  }), id: r.id };
+}
+export function deleteCatAll(f: BankFile, at: string, id: string, here: boolean): BankFile {
+  const before = mine(f, at), file = withData(f, at, deleteCat(before, id));
+  return here ? file : others(file, at, (d) => { const c = catTwin(before, d, id); return c ? deleteCat(d, c.id) : null; });
 }
