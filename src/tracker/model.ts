@@ -6,7 +6,7 @@
 //   thing    one number to track: Protein (g), Steps, Sleep (h). Its day is the total, the average, the highest or the latest of that
 //            day's entries, and it may have an ideal value, a minimum and a maximum: outside the minimum and the maximum the day is red.
 //   entry    a value on a day (a meal's protein, a walk's steps), with an optional note
-import { dayKey, isDay, parseDay, todayNum } from '../litterbox/model.ts';
+import { dayKey, isDay, parseDay, todayNum } from '../shared/dates.ts';
 import { COLORS, COLOR_NAMES as ALL_COLORS, colorOf, type ColorName } from '../bank/model.ts';
 import { newId } from '../shared/id.ts';
 // A thing's own colour is never red: red is what the plot turns outside the range.

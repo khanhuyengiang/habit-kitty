@@ -7,10 +7,10 @@
 // added, changed and deleted in Things. The data and its rules are in ./model.ts, kept on the device by ./data.ts, the plot is drawn
 // by ./charts.ts. Drawn with Habit Kitty's stylesheet and its own, in web/tracker.html.
 import { onAppShown, onShown } from '../shared/apps.ts';
-import { $, esc, plural } from '../shared/html.ts';
+import { $, esc, options, plural } from '../shared/html.ts';
 import { getLocal, setLocal } from '../shared/local.ts';
 import { makeLayer } from '../shared/layer.ts';
-import { closeX, homeButton, playerButton, settingsButton, titleBar, undoToaster, appBar, makeCommit } from '../shared/ui.ts';
+import { closeX, undoToaster, appBar, makeCommit } from '../shared/ui.ts';
 import { change, initTracker, onTrack, trackData, trackInitialised, trackReady, undo, undoLabel } from './data.ts';
 import { trackSvg } from './charts.ts';
 import {
