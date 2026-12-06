@@ -30,8 +30,8 @@ import { FURS, bodySvg } from '../shared/pixelcat.ts';
 import {
   BASE_ROWS, INK_ROWS, ALL_INKS, byHue,
   CATEGORIES, DEFAULT_GROUP, byName, LETTERS, LIMITS, USER_GROUP, blankGrid, categoryOf, cleanGroup, cleanName, dropCount, dropFloat, dropIcon, dropIcons,
-  exportName, exportText, flipGrid, floodFill, groupsOf, iconsOf, liveIcons, canDeleteOfficial, deleteOfficial, restoreIcon, importClashes, importIcons, inRect, nameTaken, type PixelIcon, isBlank, letterName, liftArea, linePoints,
-  moveIcons, newId, officialOf, putIcon, readExport, rectOf, renameGroup, setFood, shiftGrid, sizeOf, FREE_MAX, freeSize, resizeGrid, toArt, toGrid, type CategoryId, type Grid,
+  exportName, exportText, flipGrid, floodFill, groupsOf, iconsOf, liveIcons, canDeleteOfficial, deleteOfficial, restoreIcon, importClashes, importIcons, inRect, nameTaken, type PixelIcon, isBlank, letterName, liftArea, linePoints, linePoints21, isBig,
+  moveIcons, newId, officialOf, putIcon, readExport, rectOf, renameGroup, setFood, shiftGrid, sizeOf, FREE_MAX, freeSize, maxOf, resizeGrid, toArt, toGrid, type CategoryId, type Grid,
   DEFAULT_FPS, FPS_CHOICES, MAX_SPRITES, MAX_STEPS, MAX_ANIMS, GAME_ANIMS, SHEET_ID, SHEET_NAME, type Animation, cleanAnimations, newAnimId, newSpriteId, nextSpriteName, pingPong, removeSprite,
   stepsFromText, stepsToText, MAX_SHIFT, defaultGhosts, type Anchor, type Ghost, type Step,
   type Rect, type Shown, CAT_SIZE, isFixed, MAX_SPOTS, SCENE_INKS, clampProp, clampSpot, sceneColors, type Props,
@@ -43,14 +43,15 @@ type Tab = 'icons' | 'draw' | 'colours' | 'skins';
 const GALLERY_TABS: [Tab, string][] = [['icons', 'Icons'], ['draw', 'Draw'], ['colours', 'Colours']];
 const WARDROBE_TABS: [Tab, string][] = [['icons', 'Kitty'], ['draw', 'Draw'], ['skins', 'Skins']];
 const tabs = () => (inWardrobe() ? WARDROBE_TABS : GALLERY_TABS);
-type Tool = 'pencil' | 'erase' | 'fill' | 'pick' | 'select' | 'pan';
-const TOOLS: [Tool, string][] = [['pencil', 'Pencil'], ['erase', 'Eraser'], ['fill', 'Fill'], ['pick', 'Pick'], ['select', 'Select']];
+type Tool = 'pencil' | 'line' | 'erase' | 'fill' | 'pick' | 'select' | 'pan';
+const TOOLS: [Tool, string][] = [['pencil', 'Pencil'], ['line', 'Line: a straight 2:1 or upright line'], ['erase', 'Eraser'], ['fill', 'Fill'], ['pick', 'Pick'], ['select', 'Select']];
 // Every board can be zoomed in (a scene is too big to see whole anyway), so every board has a tool to move around it too.
 const ALL_TOOLS: [Tool, string][] = [...TOOLS, ['pan', 'Move around']];
 const ZOOMS = [1, 2, 4, 8];
 // The drawing tools' icons: smooth line drawings (not pixel art, so they don't look like part of the picture), in the text colour.
 const TOOL_ICONS: Record<Tool | 'mirror', string> = {
   pan: '<path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+  line: '<path d="M3 18h4v-2h4v-2h4v-2h4v-2h2"/><circle cx="3" cy="18" r="1.6"/><circle cx="21" cy="10" r="1.6"/>',
   pencil: '<path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19Z"/><path d="m13.5 7 3.5 3.5"/>',
   erase: '<path d="M3 15.5 13.5 5a2 2 0 0 1 2.8 0l3.7 3.7a2 2 0 0 1 0 2.8L11.5 20h-4Z"/><path d="m8.5 10 5.5 5.5"/><path d="M11.5 20H21"/>',
   fill: '<path d="m11 3 8 8-7 7a2 2 0 0 1-2.8 0L4 12.8a2 2 0 0 1 0-2.8Z"/><path d="M4.5 11h14"/><path d="M20.5 15s2 2.6 2 4a2 2 0 0 1-4 0c0-1.4 2-4 2-4Z"/>',
@@ -99,7 +100,7 @@ let sceneMode: 'draw' | 'spots' = 'draw';
 type SpotKey = number | 'book' | 'trophy';
 let pickedSpot: SpotKey | null = null;
 const isScene = () => draft?.cat === 'scene';
-const undoMax = () => (isScene() ? 30 : 100);   // a scene's grid is big
+const undoMax = () => (draft && isBig(draft.cat) ? 30 : 100);   // a scene's or a room's grid is big
 const dirty = () => !!draft && artKey(draft) !== draft.saved;
 
 // The selection on the board. While it is lifted (float), its pixels are off the board and drawn on top at sel, so it can be
@@ -138,13 +139,14 @@ function moveSel(x: number, y: number) {
 // An icon as the app draws it: a sticker gets its lit and shaded edges, a card friend and a decoration are drawn as they are,
 // a button icon in ink.
 function pictureSvg(c: CategoryId, art: string[], big = false): string {
-  if (c === 'scene') return `<img class="pix-scene${big ? ' big' : ''}" src="${scenePng(art, sceneColors()) ?? ''}" alt="">`;
+  if (isBig(c)) return `<img class="pix-scene${big ? ' big' : ''}" src="${scenePng(art, sceneColors()) ?? ''}" alt="">`;
   if (c === 'sticker') return stickerArtSvg(art, 1, 'x2');   // a card zooms it to twice its size
+  if (c === 'furniture') return fineSvg(art, big ? 'x2' : '');   // big pieces: their real size in the list
   if (c === 'friend' || c === 'deco' || c === 'weather' || c === 'kitty') return fineSvg(art, big ? 'x4' : 'x2');
   return monoSvg(art, big ? 'x4' : 'x2');
 }
 // The colour a letter is painted on the board (the base colours and the dark line follow the text colour, as outside a card).
-const cellColor = (c: CategoryId, ch: string) => (ch === '.' ? '' : c === 'button' ? 'currentColor' : c === 'scene' ? SCENE_HEX[ch] ?? '' : FINE[ch] ?? '');
+const cellColor = (c: CategoryId, ch: string) => (ch === '.' ? '' : c === 'button' ? 'currentColor' : isBig(c) ? SCENE_HEX[ch] ?? '' : FINE[ch] ?? '');
 const SCENE_HEX = sceneColors();
 const baseStyle = (c: CategoryId) => (c === 'button' ? '' : `color: ${COLOR[base][0]}`);
 
@@ -244,9 +246,11 @@ function iconsHtml(): string {
   if (cat === 'kitty') cat = 'sticker';   // the kitty is in Kitty Wardrobe
   return `${catSeg()}
     <div class="panel pix-intro">
-      <p class="muted">${c.free ? `Kitties can be any size up to ${FREE_MAX} × ${FREE_MAX} pixels: a new one starts at ${c.w} × ${c.h}, and the board can be resized while you draw.`
+      <p class="muted">${c.id === 'furniture' ? 'Change a piece and the room shows it at once. A piece can be resized up to ' + maxOf(c.id) + ' × ' + maxOf(c.id) + ' pixels while you draw.'
+        : c.free ? `Kitties can be any size up to ${FREE_MAX} × ${FREE_MAX} pixels: a new one starts at ${c.w} × ${c.h}, and the board can be resized while you draw.`
         : `${c.id === 'weather' ? 'Weather pictures' : `${esc(c.label)}s`} are ${c.w} × ${c.h} pixels.`} ${esc(c.where)}.${c.id === 'button' ? ' They take the text colour.' : c.base ? ` The <b>base colour</b> takes the colour of ${esc(c.base)}.` : ''}</p>
-      ${c.id === 'scene' ? `<p class="muted">Draw on them, or turn a photo into one, and choose where the kitties can sit.</p>`
+      ${c.id === 'rooms' ? `<p class="muted">Draw on the walls and the floor; the room shows your picture at once. The Line tool draws its 2:1 and upright edges.</p>`
+        : c.id === 'scene' ? `<p class="muted">Draw on them, or turn a photo into one, and choose where the kitties can sit.</p>`
         : isFixed(c.id) ? ''
         : `<div class="btns flow"><button class="btn primary" type="button" data-action="pix-new">${iconSvg('pencil')} New ${esc(c.label.toLowerCase())}</button>
         <button class="btn${organise ? ' on' : ''}" type="button" data-action="pix-organise" aria-pressed="${organise}">Organise</button></div>`}
@@ -466,7 +470,7 @@ async function movePicked() {
 function startDraft(c: CategoryId, id: string | null, asCopy = false) {
   if (c === 'kitty') id = SHEET_ID;   // the kitty is the one sprite sheet
   const shown = id ? iconsOf(pixelData(), c).find((i) => i.id === id) : undefined;
-  const [w, h] = (categoryOf(c).free && shown && freeSize(shown.art)) || sizeOf(c, shown && !asCopy ? shown.id : null);
+  const [w, h] = (categoryOf(c).free && shown && freeSize(shown.art, maxOf(c))) || sizeOf(c, shown && !asCopy ? shown.id : null);
   const grid = shown ? toGrid(shown.art.map((r) => r.padEnd(w, '.').slice(0, w))) : blankGrid(w, h);
   while (grid.length < h) grid.push(Array<string>(w).fill('.'));
   draft = { cat: c, id: shown ? shown.id : null, name: shown?.name ?? '', group: shown?.group ?? USER_GROUP, grid: grid.slice(0, h), saved: '' };
@@ -526,11 +530,11 @@ function drawHtml(): string {
   const title = sheet ? `Sprite ${(d.cur ?? 0) + 1}: ${d.sprites![d.cur ?? 0].name || 'Sprite'}` : d.id ? (off ? `Changing ${off.name}` : d.name || 'Untitled') : `New ${c.label.toLowerCase()}`;
   const groups = groupsOf(liveIcons(pixelData(), d.cat));
   const group = cleanGroup(d.group, '');
-  const scene = d.cat === 'scene', spots = scene && sceneMode === 'spots';
+  const scene = d.cat === 'scene', big = isBig(d.cat), spots = scene && sceneMode === 'spots';
   const resizeForm = c.free ? `<form class="pix-resize" id="pix-resize-form" novalidate>
-      <label class="field">Width <input id="pix-w" type="number" inputmode="numeric" min="1" max="${FREE_MAX}" value="${w}"></label>
+      <label class="field">Width <input id="pix-w" type="number" inputmode="numeric" min="1" max="${maxOf(c)}" value="${w}"></label>
       <span aria-hidden="true">×</span>
-      <label class="field">Height <input id="pix-h" type="number" inputmode="numeric" min="1" max="${FREE_MAX}" value="${h}"></label>
+      <label class="field">Height <input id="pix-h" type="number" inputmode="numeric" min="1" max="${maxOf(c)}" value="${h}"></label>
       <button class="btn small" type="submit">Resize</button>
       <span class="muted">${sheet ? 'Every sprite takes the new size. Keeps the bottom-left corner, where the kitty stands' : 'Keeps the top-left corner'}; use the arrows below to move the drawing.</span></form>` : '';
   return `<div class="panel pix-draw">
@@ -546,7 +550,7 @@ function drawHtml(): string {
       `<button type="button" role="radio" data-action="pix-zoom" data-zoom="${z}" aria-checked="${z === zoom}">${z}×</button>`).join('')}</div>
     <div class="pix-stage">
     ${spots || zoneMode ? '' : recentBar(d.cat)}
-    <div class="pix-board-wrap${scene ? ' scene' : ''}${zoom > 1 ? ' zoomed' : ''}" id="pix-board-wrap" style="${baseStyle(d.cat)}; --zoom: ${zoom}"><div class="pix-board${scene ? ' scene' : ''}${spots ? ' spots' : ''}" id="pix-board" data-tool="${tool}" style="--bw-cells: ${w}; --bh-cells: ${h}" role="img" aria-label="Drawing board, ${w} by ${h} pixels"></div></div>
+    <div class="pix-board-wrap${big ? ' scene' : ''}${zoom > 1 ? ' zoomed' : ''}" id="pix-board-wrap" style="${baseStyle(d.cat)}; --zoom: ${zoom}"><div class="pix-board${big ? ' scene' : ''}${spots ? ' spots' : ''}" id="pix-board" data-tool="${tool}" style="--bw-cells: ${w}; --bh-cells: ${h}" role="img" aria-label="Drawing board, ${w} by ${h} pixels"></div></div>
     </div>
     <div class="pix-selbar" id="pix-selbar" aria-live="polite"></div>
     ${scene && !spots ? `<div class="btns flow pix-photo"><button class="btn small" type="button" data-action="pix-photo">Use a photo…</button>
@@ -597,11 +601,11 @@ function renderBoard() {
   const size = document.getElementById('pix-size');
   if (size) size.textContent = `${w} × ${h} · ${categoryOf(d.cat).label}`;
   for (const [id, v] of [['pix-w', w], ['pix-h', h]] as const) { const f = document.getElementById(id) as HTMLInputElement | null; if (f && document.activeElement !== f) f.value = String(v); }
-  b.innerHTML = onionHtml(d) + (d.cat === 'scene' ? `<canvas width="${w}" height="${h}"></canvas><div class="pix-marks" id="pix-marks"></div>`
+  b.innerHTML = onionHtml(d) + (isBig(d.cat) ? `<canvas width="${w}" height="${h}"></canvas><div class="pix-marks" id="pix-marks"></div>`
     : g.map((row, y) => row.map((ch, x) => `<i data-x="${x}" data-y="${y}" style="background: ${boardColor(d, x, y, ch)}"></i>`).join('')).join(''))
     + (sel ? `<b class="pix-sel${float ? ' lifted' : ''}" style="left: ${(sel.x / w) * 100}%; top: ${(sel.y / h) * 100}%; width: ${(sel.w / w) * 100}%; height: ${(sel.h / h) * 100}%"></b>` : '');
   b.dataset.tool = tool;
-  if (d.cat === 'scene') { paintCanvas(g); renderMarks(); }
+  if (isBig(d.cat)) { paintCanvas(g); renderMarks(); }
   renderSelbar();
   renderPreview();
   syncUndoKeys();
@@ -709,17 +713,31 @@ function paintCell(x: number, y: number, ch: string) {
   const xs = mirror ? [x, w - 1 - x] : [x];
   if (zoneMode && ch === '.') ch = 'b';   // erasing a zone puts the pixel back in Body
   for (const xx of xs) {
-    if (g[y]?.[xx] === undefined || g[y][xx] === ch) continue;
     if (zoneMode && !isCoat(draft, xx, y)) continue;   // the outline and the rest are locked
-    g[y][xx] = ch;
-    if (draft.cat === 'scene') { paintPixel(xx, y, ch); continue; }
-    const el = document.querySelector<HTMLElement>(`#pix-board > i[data-x="${xx}"][data-y="${y}"]`);
-    if (el) el.style.background = boardColor(draft, xx, y, ch);
+    putCell(xx, y, ch);
   }
+}
+function putCell(x: number, y: number, ch: string) {
+  if (!draft) return;
+  const g = draft.grid;
+  if (g[y]?.[x] === undefined || g[y][x] === ch) return;
+  g[y][x] = ch;
+  if (isBig(draft.cat)) { paintPixel(x, y, ch); return; }
+  const el = document.querySelector<HTMLElement>(`#pix-board > i[data-x="${x}"][data-y="${y}"]`);
+  if (el) el.style.background = boardColor(draft, x, y, ch);
+}
+// The Line tool's line while it is being drawn: the board as it was, and the line from where it started to the pointer (drawn again as it moves).
+let edgeLine: { start: [number, number]; ch: string; id: number; base: Grid; drawn: [number, number][] } | null = null;
+function drawEdge(to: [number, number]) {
+  if (!edgeLine || !draft) return;
+  for (const [x, y] of edgeLine.drawn) putCell(x, y, edgeLine.base[y][x]);
+  const w = draft.grid[0].length, pts = linePoints21(edgeLine.start, to).filter(([x, y]) => x >= 0 && y >= 0 && x < w && y < draft!.grid.length);
+  edgeLine.drawn = mirror ? [...pts, ...pts.map(([x, y]): [number, number] => [w - 1 - x, y])] : pts;
+  for (const [x, y] of pts) paintCell(x, y, edgeLine.ch);
 }
 function renderPreview() {
   const el = document.getElementById('pix-preview');
-  if (!el || !draft || draft.cat === 'scene') return;
+  if (!el || !draft || isBig(draft.cat)) return;
   const art = toArt(shownGrid()), c = draft.cat;
   if (c === 'button') {
     el.innerHTML = `<div class="pix-prow"><span class="pix-pbig">${pictureSvg(c, art, true)}</span>
@@ -731,7 +749,7 @@ function renderPreview() {
   const small = c === 'sticker' ? stickerArtSvg(art, 1) : fineSvg(art);
   const row = `<div class="pix-prow" style="${baseStyle(c)}"><span class="pix-pbig">${big}<span>${c === 'sticker' ? 'On a card (zoomed in)' : 'Zoomed in'}</span></span>
       <span class="pix-psmall">${small}<span>Real size</span></span></div>`;
-  if (c === 'deco') { el.innerHTML = row; return; }   // no base colour, and each is drawn in its own place
+  if (c === 'deco' || c === 'furniture') { el.innerHTML = row; return; }   // no base colour, and each is drawn in its own place
   if (c === 'weather') {   // no base colour; on a diary page it is a choice with its name under it
     el.innerHTML = `${row}<p class="muted">On a diary page:</p><div class="moods"><button type="button" aria-pressed="true" tabindex="-1" aria-hidden="true" style="pointer-events: none">${fineSvg(art, 'weather')}<span>${esc(draft.name || 'Untitled')}</span></button></div>`;
     return;
@@ -855,6 +873,11 @@ onShown('pixel', 'pointerdown', (ev) => {
   if (t === 'fill') { if (!zoneMode || isCoat(draft, x, y)) edit((g) => floodFill(g, x, y, ch)); return; }
   pushUndo();
   try { (board as HTMLElement).setPointerCapture(ev.pointerId); } catch { /* a synthetic event */ }
+  if (t === 'line') {
+    edgeLine = { start: at, ch, id: ev.pointerId, base: draft.grid.map((r) => r.slice()), drawn: [] };
+    drawEdge(at); renderPreview(); syncUndoKeys();
+    return;
+  }
   stroke = { last: at, ch, id: ev.pointerId };
   paintCell(x, y, ch);
   renderPreview(); syncUndoKeys();
@@ -879,6 +902,11 @@ onShown('pixel', 'pointermove', (ev) => {
     if (`${sel.x},${sel.y},${sel.w},${sel.h}` !== before) renderBoard();
     return;
   }
+  if (edgeLine && ev.pointerId === edgeLine.id) {
+    const at = rawCell(ev);
+    if (at) { drawEdge(at); renderPreview(); }
+    return;
+  }
   if (!stroke || ev.pointerId !== stroke.id) return;
   const at = cellAt(ev);
   if (!at || (at[0] === stroke.last[0] && at[1] === stroke.last[1])) return;
@@ -896,6 +924,7 @@ const endStroke = (ev: PointerEvent) => {
     renderBoard();
   }
   if (stroke) { stroke = null; renderPreview(); }
+  if (edgeLine && ev.pointerId === edgeLine.id) { edgeLine = null; renderPreview(); }
 };
 onShown('pixel', 'pointerup', endStroke);
 onShown('pixel', 'pointercancel', endStroke);
@@ -1411,7 +1440,8 @@ function resize() {
   if (!draft || !categoryOf(draft.cat).free) return;
   const read = (id: string) => Math.round(Number((document.getElementById(id) as HTMLInputElement | null)?.value));
   const w = read('pix-w'), h = read('pix-h');
-  if (!(w >= 1 && h >= 1 && w <= FREE_MAX && h <= FREE_MAX)) { toast(`Width and height are 1 to ${FREE_MAX} pixels.`); return; }
+  const most = maxOf(draft.cat);
+  if (!(w >= 1 && h >= 1 && w <= most && h <= most)) { toast(`Width and height are 1 to ${most} pixels.`); return; }
   if (w === draft.grid[0].length && h === draft.grid.length) return;
   settle(); sel = null;
   edit((g) => (draft!.cat === 'kitty' ? resizeGridBL(g, w, h) : resizeGrid(g, w, h)));

@@ -3,7 +3,7 @@ import { PICKER_ICONS, PICKER_ICON_NAMES } from '../shared/sticker-icons.ts';
 import {
   BASE_ROWS, INK_ROWS, MORE_INKS, byHue, categoryOf, paletteLabel,
   CATEGORIES, DEFAULT_GROUP, EXPORT_FORMAT, LETTERS, USER_GROUP, blankGrid, cleanArt, dropIcon, emptyData, exportText, floodFill,
-  byName, canDeleteOfficial, deleteOfficial, liveIcons, restoreIcon, countMine, dropCount, dropFloat, dropIcons, groupsOf, setFood, resetIcons, iconsOf, importClashes, importIcons, nameTaken, uniqueNames, inRect, liftArea, linePoints, moveIcons, rectOf, newId, officials, putIcon, readExport, renameGroup, sanitize, shiftGrid, sizeOf, toArt, toGrid, FREE_MAX, freeSize, resizeGrid, ALL_INKS, cleanSprites, cleanAnimations, pingPong, removeSprite, nextSpriteName, newSpriteId, newAnimId, stepsFromText, stepsToText, sheetOf, MAX_SPRITES, MAX_ANIMS, MAX_STEPS, DEFAULT_FPS, SHEET_ID, GAME_ANIMS, MAX_SHIFT,
+  byName, canDeleteOfficial, deleteOfficial, liveIcons, restoreIcon, countMine, dropCount, dropFloat, dropIcons, groupsOf, setFood, resetIcons, iconsOf, importClashes, importIcons, nameTaken, uniqueNames, inRect, liftArea, linePoints, linePoints21, moveIcons, rectOf, newId, officials, putIcon, readExport, renameGroup, sanitize, shiftGrid, sizeOf, toArt, toGrid, FREE_MAX, freeSize, resizeGrid, ALL_INKS, cleanSprites, cleanAnimations, pingPong, removeSprite, nextSpriteName, newSpriteId, newAnimId, stepsFromText, stepsToText, sheetOf, MAX_SPRITES, MAX_ANIMS, MAX_STEPS, DEFAULT_FPS, SHEET_ID, GAME_ANIMS, MAX_SHIFT,
 } from './model.ts';
 import { PALETTE, type PaletteName } from '../shared/palette.ts';
 import { FINE } from '../shared/stickers.ts';
@@ -581,5 +581,20 @@ describe('the zones of the sprites (for the skins)', () => {
     const data = put(emptyData(), { category: 'kitty', id: SHEET_ID, name: sheet.name, group: sheet.group, art: sheet.art, sprites: sheet.sprites, animations: sheet.animations, zones });
     const back = readExport(exp(data, '2026-11-25')).find((i) => i.category === 'kitty')!;
     expect(back.zones?.[id][row][col]).toBe('T');
+  });
+});
+
+describe('linePoints21 (the Line tool)', () => {
+  it('draws the isometric edge as pairs, a row every two pixels, either way', () => {
+    expect(linePoints21([0, 0], [5, 2])).toEqual([[0, 0], [1, 0], [2, 1], [3, 1], [4, 2], [5, 2]]);
+    expect(linePoints21([5, 2], [0, 0])).toEqual([[5, 2], [4, 2], [3, 1], [2, 1], [1, 0], [0, 0]]);
+    expect(linePoints21([0, 3], [5, 1])).toEqual([[0, 3], [1, 3], [2, 2], [3, 2], [4, 1], [5, 1]]);
+  });
+  it('snaps a rough drag to the nearest direction', () => {
+    expect(linePoints21([0, 0], [6, 4])).toEqual([[0, 0], [1, 0], [2, 1], [3, 1], [4, 2], [5, 2], [6, 3], [7, 3]]);   // more 2:1 than upright
+    expect(linePoints21([0, 0], [4, 0])).toEqual([[0, 0], [1, 0], [2, 1], [3, 1]]);   // no flat lines: the nearest is 2:1
+    expect(linePoints21([0, 0], [1, 6])).toEqual([[0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6]]);
+    expect(linePoints21([2, 0], [2, 3])).toEqual([[2, 0], [2, 1], [2, 2], [2, 3]]);
+    expect(linePoints21([1, 1], [1, 1])).toEqual([[1, 1]]);
   });
 });

@@ -10,12 +10,13 @@
 // repo, and its icons are then copied into the code by hand.
 import { OFFICIAL_CARD_FRIENDS, OFFICIAL_PICKER_ICONS, OFFICIAL_UI_ICONS, PALETTE_INKS, bakeSticker } from '../shared/stickers.ts';
 import { OFFICIAL_SHEET } from '../shared/kittysheet-art.ts';
+import { ALL_PIECES, ROOM_SHELLS } from '../isoroom/pieces.ts';
 import { KITTY_ZONES } from '../shared/kittyzones-art.ts';
 import { OFFICIAL_DECOS, OFFICIAL_ICONS, OFFICIAL_WEATHER } from '../shared/art.ts';
 import { PALETTE, type PaletteName } from '../shared/palette.ts';
 import { OFFICIAL_GARDEN_SPOTS, OFFICIAL_PROPS, OFFICIAL_ROOM_SPOTS, ROOM_H, ROOM_W, officialSceneGrid, type SceneId, type Spot } from '../shared/scene.ts';
 
-export type CategoryId = 'sticker' | 'friend' | 'button' | 'weather' | 'deco' | 'kitty' | 'scene';
+export type CategoryId = 'sticker' | 'friend' | 'button' | 'weather' | 'deco' | 'kitty' | 'scene' | 'furniture' | 'rooms';
 export interface Category {
   id: CategoryId;
   label: string;
@@ -24,7 +25,8 @@ export interface Category {
   letters: string;    // the letters you can draw with, in the palette's order
   outline: boolean;   // the lit and shaded edges of the base colour are added for you (the dark outline is drawn with the rest)
   base: string;       // what the base colour (s, l, d) follows, or '' when it has none
-  free?: boolean;     // any size (up to FREE_MAX): each drawing keeps its own, and can be resized on the board
+  free?: boolean;     // any size (up to FREE_MAX, or `max`): each drawing keeps its own, and can be resized on the board
+  max?: number;
 }
 // The colours of a sticker or a card friend as the drawing board lists them, three to a row: the base colour (it follows the card)
 // on top, then one row per family in rainbow order (by hue), a family never split; a row that has fewer is left short.
@@ -42,9 +44,13 @@ export const CATEGORIES: Category[] = [
   { id: 'deco', label: 'Decoration', where: 'Pictures drawn in one place only, such as the wings beside the chosen app on the home screen', w: 12, h: 12, letters: FULL_INKS, outline: false, base: '' },
   { id: 'kitty', label: 'Kitty', where: "The kitty sprite sheet: every pose the kitties have, and the animations that play them in Habit Kitty's room", w: 32, h: 24, letters: INKS, outline: false, base: "the kitty's fur", free: true },
   { id: 'scene', label: 'Scene', where: "Habit Kitty's cosy room and garden, where the kitties live", w: ROOM_W, h: ROOM_H, letters: '', outline: false, base: '' },
+  { id: 'furniture', label: 'Room furniture', where: 'The furniture of the Isometric Room (the living room\'s and the blue room\'s), each piece where it stands in its room', w: 32, h: 32, letters: FULL_INKS, outline: false, base: '', free: true, max: 200 },
+  { id: 'rooms', label: 'Isometric rooms', where: 'The empty rooms of the Isometric Room (walls and floor, without the furniture)', w: 532, h: 466, letters: FULL_INKS, outline: false, base: '' },
 ];
-// Decorations and scenes are each drawn in their own place: they can be changed, but there are no new ones.
-export const isFixed = (id: CategoryId) => id === 'deco' || id === 'scene';
+// Decorations, scenes and the room's furniture are each drawn in their own place: they can be changed, but there are no new ones.
+export const isFixed = (id: CategoryId) => id === 'deco' || id === 'scene' || id === 'furniture' || id === 'rooms';
+// Boards too big for a cell each: drawn on one canvas.
+export const isBig = (id: CategoryId) => id === 'scene' || id === 'rooms';
 // An official sticker or weather can be deleted too: it stays in the code but the app no longer shows or uses it (anything
 // still holding a deleted sticker is drawn as a heart). The heart sticker can't be: it is what the others fall back on.
 // The other kinds are drawn by name in fixed places (the card's heart and flower, the buttons), so they can't be deleted.
@@ -135,6 +141,8 @@ export function officials(cat: CategoryId): Official[] {
   if (cat === 'weather') return Object.entries(OFFICIAL_WEATHER).map(([id, v]) => ({ id, name: v.label, group: DEFAULT_GROUP, art: v.art }));
   if (cat === 'deco') return Object.entries(OFFICIAL_DECOS).map(([id, v]) => ({ id, name: v.label, group: DEFAULT_GROUP, art: v.art }));
   if (cat === 'kitty') return [{ id: SHEET_ID, name: SHEET_NAME, group: USER_GROUP, art: OFFICIAL_SHEET.sprites[0].art, sprites: OFFICIAL_SHEET.sprites, animations: OFFICIAL_SHEET.animations, zones: KITTY_ZONES }];   // the one sprite sheet
+  if (cat === 'rooms') return ROOM_SHELLS.map((p) => ({ id: p.id, name: p.name, group: DEFAULT_GROUP, art: p.art }));
+  if (cat === 'furniture') return ALL_PIECES.map((p) => ({ id: p.id, name: p.name, group: DEFAULT_GROUP, art: p.art }));
   if (cat === 'scene') return SCENES.map(([id, name]) => ({ id, name, group: DEFAULT_GROUP, art: sceneArt(id), spots: officialSpots(id),
     ...(id === 'room' && { props: { book: [...OFFICIAL_PROPS.book] as Spot, trophy: [...OFFICIAL_PROPS.trophy] as Spot } }) }));
   // Habit Kitty's button icons, then Pawchievement's that Habit Kitty has not got
@@ -238,10 +246,11 @@ export function newId(name: string, cat: CategoryId, data: PixelData): string {
 // A drawing of a free-size category (see Category.free) is 1 to FREE_MAX pixels each way.
 export const FREE_MAX = 96;
 // The size of some rows when they make a picture a free-size category can hold, else null.
-export function freeSize(art: unknown): [number, number] | null {
+export const maxOf = (cat: CategoryId) => categoryOf(cat).max ?? FREE_MAX;
+export function freeSize(art: unknown, max = FREE_MAX): [number, number] | null {
   if (!Array.isArray(art) || !art.length || typeof art[0] !== 'string') return null;
   const w = (art[0] as string).length, h = art.length;
-  return w >= 1 && h >= 1 && w <= FREE_MAX && h <= FREE_MAX ? [w, h] : null;
+  return w >= 1 && h >= 1 && w <= max && h <= max ? [w, h] : null;
 }
 // The size an icon is drawn at: an official one keeps its own, a new one gets its category's.
 export function sizeOf(cat: CategoryId, id: string | null): [number, number] {
@@ -365,7 +374,7 @@ function checkIcon(i: unknown): Omit<PixelIcon, 'updated'> | null {
   if (!v || !isCategory(v.category) || typeof v.id !== 'string' || !/^[a-z][a-z0-9]{0,31}$/i.test(v.id)) return null;
   if (v.category === 'kitty' && v.id !== SHEET_ID) return null;   // one sheet: older single kitty drawings are left out
   if (isFixed(v.category) && !officialOf(v.category, v.id)) return null;   // only the official ones
-  const size = categoryOf(v.category).free ? freeSize(v.art) : sizeOf(v.category, v.id);
+  const size = categoryOf(v.category).free ? freeSize(v.art, maxOf(v.category)) : sizeOf(v.category, v.id);
   const art = (size && cleanArt(v.art, v.category, size)) ?? (v.category === 'sticker' ? oldSticker(v.art) : null);
   if (!art) return null;
   const icon: Omit<PixelIcon, 'updated'> = { category: v.category, id: v.id, name: cleanName(String(v.name ?? ''), v.id), group: cleanGroup(String(v.group ?? '')), art };
@@ -645,6 +654,25 @@ export function linePoints([x0, y0]: [number, number], [x1, y1]: [number, number
     if (e2 >= dy) { err += dy; x0 += sx; }
     if (e2 <= dx) { err += dx; y0 += sy; }
   }
+}
+// The Line tool: a line from a towards b in the nearest of the room's directions: 2 across for 1 down or up (the isometric edge, drawn as
+// pairs of pixels, a step of one row every two), or upright. It goes as far as b does along that direction.
+const EDGE_DIRS: [number, number][] = [[2, 1], [2, -1], [-2, 1], [-2, -1], [0, 1], [0, -1]];
+export function linePoints21([x0, y0]: [number, number], [x1, y1]: [number, number]): [number, number][] {
+  const dx = x1 - x0, dy = y1 - y0;
+  if (!dx && !dy) return [[x0, y0]];
+  const len = Math.hypot(dx, dy);
+  const [sx, sy] = EDGE_DIRS.reduce((best, d) => ((dx * d[0] + dy * d[1]) / Math.hypot(...d) > (dx * best[0] + dy * best[1]) / Math.hypot(...best) ? d : best));
+  const along = (dx * sx + dy * sy) / Math.hypot(sx, sy) || len;
+  const pts: [number, number][] = [];
+  if (Math.abs(sx) === 2) {                          // pairs: (x, y), (x + 1, y), then a row on
+    const rows = Math.max(0, Math.round(along / Math.hypot(2, 1) - 0.25)), ux = sx / 2;
+    for (let k = 0; k <= rows; k++) pts.push([x0 + 2 * k * ux, y0 + k * sy], [x0 + (2 * k + 1) * ux, y0 + k * sy]);
+  } else {
+    const n = Math.round(along);
+    for (let k = 0; k <= n; k++) pts.push([x0 + k * sx, y0 + k * sy]);
+  }
+  return pts;
 }
 export const flipGrid = (g: Grid): Grid => g.map((r) => r.slice().reverse());
 // The drawing on a board of another size: it keeps its top-left corner; new rows and columns are empty, and what no

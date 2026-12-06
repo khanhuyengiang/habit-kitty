@@ -7,6 +7,7 @@ import { CARD_FRIENDS, OFFICIAL_CARD_FRIENDS, OFFICIAL_PICKER_ICONS, OFFICIAL_UI
 import { DECOS, ICONS, OFFICIAL_DECOS, OFFICIAL_ICONS, OFFICIAL_WEATHER, WEATHER } from '../shared/art.ts';
 import { useScene, type SceneId } from '../shared/scene.ts';
 import { useSheet } from '../shared/kittysheet.ts';
+import { usePieces } from '../isoroom/pieces.ts';
 import { DEFAULT_GROUP, SCENES, iconsOf, sceneColors, sheetOf, type PixelData } from './model.ts';
 
 const reset = <T>(live: Record<string, T>, official: Readonly<Record<string, T>>) => {
@@ -42,6 +43,9 @@ export function applyIcons(data: PixelData) {
 
   // The kitty sprite sheet: the room's kitties are drawn from it where it has an animation for what they do.
   useSheet(sheetOf(data));
+
+  // The Isometric Room's furniture and its empty rooms: a changed one is drawn from your picture.
+  usePieces([...iconsOf(data, 'furniture'), ...iconsOf(data, 'rooms')].filter((i) => i.status !== 'official').map((i) => ({ id: i.id, art: i.art })));
 
   // The cosy room and the garden: a changed one is drawn from your picture, with your kitty spots.
   const scenes = iconsOf(data, 'scene');
