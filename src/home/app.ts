@@ -100,7 +100,8 @@ const CARDS: Card[] = [
     { name: ['Pawchievement'], to: 'achievement' } ] },
   { title: 'Studio', tint: 'orange', keys: [
     { name: ['Gallery'], to: 'pixel' },
-    { name: ['Wardrobe'], to: 'wardrobe' } ] },   // each key only while it is on in Settings → Apps to show (Wardrobe is off until then)
+    { name: ['Wardrobe'], to: 'wardrobe' },
+    { name: ['Iso Room'], to: 'isoroom' } ] },   // each key only while it is on in Settings → Apps to show (Wardrobe is off until then)
 ];
 const badgeText = (n: number) => (n > 99 ? '99+' : String(n));
 

@@ -1,0 +1,47 @@
+<style>
+/* Kitty Isometric Room. Drawn with the shared sheet and Habit Kitty's (the room, its kitties and their names are Habit Kitty's own parts); these are its own.
+   The room's size (--sw x --sh pixels) is set by the app: --px is set so that it is as wide as the page. */
+#iso-room { container-type: inline-size; overflow: auto; max-height: 72dvh; scrollbar-width: none; touch-action: none; cursor: grab; }
+#iso-room::-webkit-scrollbar { display: none; }
+#iso-room[data-zoom="fit"] { overflow: hidden; max-height: none; touch-action: manipulation; cursor: auto; }
+#iso-room[data-zoom="fit"]:has(.decorating) { touch-action: none; }
+.isoroom { display: grid; gap: var(--s4); }
+.iso-bar { display: flex; align-items: center; gap: var(--s3); }
+.iso-bar .grow { flex: 1; margin: 0; }
+.iso-bar .btn { flex: none; width: auto; }
+/* real size: a room pixel is 2 screen pixels; fitted: the room's whole width is the page's */
+.room.iso { --px: 2px; width: calc(var(--sw) * var(--px)); height: calc(var(--sh) * var(--px)); touch-action: inherit; }
+#iso-room[data-zoom="fit"] .room.iso { --px: max(.5px, calc(100cqw / (var(--sw) + 4))); }
+.room.iso .iso-ov { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 950; pointer-events: none; }
+.room.iso .iso-ov .zone { pointer-events: all; cursor: pointer; }
+.room.iso #iso-items, .room.iso #iso-cats { position: absolute; inset: 0; pointer-events: none; }
+.room.iso .iso-item { position: absolute; pointer-events: none; }
+.room.iso .iso-item .iso-art { display: block; pointer-events: none; }
+.room.iso .iso-item .iso-art path { pointer-events: visiblePainted; }
+.room.iso.decorating .iso-item:not(.ghost) { cursor: grab; }
+.room.iso .iso-item.ghost { opacity: .6; }
+.room.iso .iso-item.ghost .iso-art path { pointer-events: none; }
+.room.iso #iso-cats .pet { pointer-events: auto; transition: none; animation: none; }
+.room.iso.decorating #iso-cats .pet { pointer-events: none; opacity: .85; }
+/* the evening: the walls and furniture darken like the kitties do */
+.room.iso.night svg.shell, .room.iso.night .iso-item:not(.ghost) { filter: brightness(.62) saturate(.9); }
+.room.iso.dusk svg.shell, .room.iso.dusk .iso-item:not(.ghost) { filter: brightness(.88) saturate(1.05); }
+/* the shop */
+.iso-shop { display: grid; gap: var(--s3); }
+.iso-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(42 * var(--u)), 1fr)); gap: var(--s2); }
+.iso-card { display: grid; justify-items: center; align-content: end; gap: var(--s1); padding: var(--s2); background: var(--surface2); border: var(--px) solid var(--line);
+  color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; }
+.iso-card[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-edge); }
+.iso-thumb { display: grid; place-items: end center; height: calc(40 * var(--u)); width: 100%; }
+.iso-thumb .pxs { --px: 1px; max-width: 100%; }
+</style>
+<div data-app-root="isoroom" hidden>
+  <div class="wrap isoroom">
+    <header class="top" id="iso-top"></header>
+    <div class="seg" id="iso-rooms" role="group" aria-label="Room"></div>
+    <div id="iso-room"></div>
+    <div class="iso-bar"><p class="muted grow" id="iso-note"></p><button class="btn small" type="button" id="iso-zoom" data-action="iso-zoom">Fit room</button></div>
+    <div id="iso-panel"></div>
+  </div>
+  <div class="toast" id="iso-toast" role="status" hidden></div>
+</div>

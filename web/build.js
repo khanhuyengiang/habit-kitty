@@ -32,7 +32,8 @@ const template = readFileSync('web/page.html', 'utf8')
   .replace('<!--__PIXEL__-->', () => readFileSync('web/pixel.html', 'utf8'))
   .replace('<!--__LITTERBOX__-->', () => readFileSync('web/litterbox.html', 'utf8'))
   .replace('<!--__BANK__-->', () => readFileSync('web/bank.html', 'utf8'))
-  .replace('<!--__TRACKER__-->', () => readFileSync('web/tracker.html', 'utf8'));
+  .replace('<!--__TRACKER__-->', () => readFileSync('web/tracker.html', 'utf8'))
+  .replace('<!--__ISOROOM__-->', () => readFileSync('web/isoroom.html', 'utf8'));
 
 // ---- website ----
 const siteJs = await bundle(false);

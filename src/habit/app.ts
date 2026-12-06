@@ -293,7 +293,7 @@ const SET_GROUPS: { title: string; color: string; face: NoteFace; apps: [string,
 $('set-apps').innerHTML = SET_GROUPS.map((g) => `<section class="nwin" style="--nc: ${g.color}" aria-label="${g.title}">${winBar(g.title, g.face)}<div class="nwin-screen">${g.apps.map(([app, name]) =>
   `<button class="btn menu-btn" type="button" data-action="settings-app" data-app="${app}"><span>${name}</span></button>`).join('')}</div></section>`).join('');
 // Settings → Apps to show: one switch for each app that has a key on the home page, in the home menu's order.
-const SHOWABLE: [string, string][] = [['habit', 'Habit Kitty'], ['litterbox', 'Litterbox'], ['diary', 'Journal'], ['tracker', 'Clockwork'], ['bank', 'Bank'], ['shopping', 'Mart'], ['notes', 'Library'], ['achievement', 'Pawchievement'], ['pixel', 'Gallery'], ['wardrobe', 'Wardrobe']];
+const SHOWABLE: [string, string][] = [['habit', 'Habit Kitty'], ['litterbox', 'Litterbox'], ['diary', 'Journal'], ['tracker', 'Clockwork'], ['bank', 'Bank'], ['shopping', 'Mart'], ['notes', 'Library'], ['achievement', 'Pawchievement'], ['pixel', 'Gallery'], ['wardrobe', 'Wardrobe'], ['isoroom', 'Isometric Room']];
 $('set-shown').innerHTML = `<p class="muted">Choose which apps have a key on the home page. This is a setting of this device, and Wardrobe is off until you switch it on.</p>${SHOWABLE.map(([app, name]) =>
   `<label class="check"><input type="checkbox" data-shown="${app}" ${appShown(app) ? 'checked' : ''}><span><b>${name}</b></span></label>`).join('')}`;
 document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', el.dataset.icon === 'cat' ? habitKittySvg() : el.dataset.icon === 'trophy' ? trophyIcon() : iconSvg(el.dataset.icon ?? 'x')));

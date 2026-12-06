@@ -6,8 +6,8 @@ import { miniSvg } from './pixelcat.ts';
 import { getLocal, readJson, setLocal, writeJson } from './local.ts';
 
 // The home page, the diary (Kitty Journal), the notes (Kitty Library), Kitty Mart, Kitty Gallery, Kitty Litterbox and the two apps: <html data-app> says which one is showing. (Habit Kitty's styles also serve the home page, the diary and the notes.)
-export type AppName = 'home' | 'habit' | 'diary' | 'notes' | 'achievement' | 'shopping' | 'pixel' | 'litterbox' | 'bank' | 'tracker' | 'wardrobe';
-export const APP_TITLE: Record<AppName, string> = { home: 'Itty Bitty Kitty', habit: 'Habit Kitty', diary: 'Journal', notes: 'Library', achievement: 'Pawchievement', shopping: 'Mart', pixel: 'Gallery', litterbox: 'Litterbox', bank: 'Bank', tracker: 'Clockwork', wardrobe: 'Wardrobe' };
+export type AppName = 'home' | 'habit' | 'diary' | 'notes' | 'achievement' | 'shopping' | 'pixel' | 'litterbox' | 'bank' | 'tracker' | 'isoroom' | 'wardrobe';
+export const APP_TITLE: Record<AppName, string> = { home: 'Itty Bitty Kitty', habit: 'Habit Kitty', diary: 'Journal', notes: 'Library', achievement: 'Pawchievement', shopping: 'Mart', pixel: 'Gallery', litterbox: 'Litterbox', bank: 'Bank', tracker: 'Clockwork', isoroom: 'Isometric Room', wardrobe: 'Wardrobe' };
 
 // Kitty Wardrobe is Kitty Gallery's editor opened on the kitty (its sprites, animations and skins): it shares the page and the
 // saved icons, so while it shows <html data-app> is 'pixel' and <html data-mode> is 'wardrobe'. It is hidden from the home page until it is switched on
@@ -25,7 +25,7 @@ export const wardrobeOn = () => appShown('wardrobe');
 
 export const shownApp = (): AppName => {
   const a = document.documentElement.dataset.app;
-  return a === 'achievement' || a === 'home' || a === 'diary' || a === 'notes' || a === 'shopping' || a === 'pixel' || a === 'litterbox' || a === 'bank' || a === 'tracker' ? a : 'habit';
+  return a === 'achievement' || a === 'home' || a === 'diary' || a === 'notes' || a === 'shopping' || a === 'pixel' || a === 'litterbox' || a === 'bank' || a === 'tracker' || a === 'isoroom' ? a : 'habit';
 };
 
 // The app opened last, kept on this device: the home page marks its key. Habit Kitty
@@ -37,7 +37,7 @@ export const rememberApp = (app: AppName) => {
 };
 export const lastApp = (): AppName => {
   const a = getLocal(LAST_KEY);
-  return a === 'diary' || a === 'notes' || a === 'achievement' || a === 'shopping' || a === 'pixel' || a === 'litterbox' || a === 'bank' || a === 'tracker' || (a === 'wardrobe' && wardrobeOn()) ? a : 'habit';
+  return a === 'diary' || a === 'notes' || a === 'achievement' || a === 'shopping' || a === 'pixel' || a === 'litterbox' || a === 'bank' || a === 'tracker' || a === 'isoroom' || (a === 'wardrobe' && wardrobeOn()) ? a : 'habit';
 };
 
 // document.addEventListener, but only while `app` is showing.
