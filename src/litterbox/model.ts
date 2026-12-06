@@ -12,9 +12,9 @@
 // the others; when it does not pile up, one Done goes on to the first date after today.
 // Each grid date is moved onto the preferred weekday or day of the month: with "remind me early" to the one before it,
 // without to the one after it. `cycle` says which grid date is the open one; `shift` is where Delay put it.
-import { dateOf, dayOf, localDateKey, two } from '../shared/dates.ts';
+import { dateOf, dayKey, dayOf, isDay, localDateKey, parseDay, todayNum, weekdayOf } from '../shared/dates.ts';
 import { newId } from '../shared/id.ts';
-import { CAT_COLORS, type CatColor } from '../shopping/model.ts';
+import { CAT_COLORS, OTHER, cleanColor, cleanIcon, insertBeforeOther, nameTaken, type CatColor } from '../shared/cats.ts';
 export { CAT_COLORS, type CatColor, newId };
 
 export type Unit = 'day' | 'week' | 'month' | 'year';
@@ -40,7 +40,7 @@ export interface Cat { id: string; name: string; icon: string; color: CatColor }
 export interface Alerts { on: boolean; hour: number; minute: number }
 export interface LitterData { v: 1; chores: Chore[]; cats: Cat[]; alerts: Alerts }
 
-export const OTHER = 'other';
+export { OTHER };
 export const LIMITS = { chores: 500, cats: 30, name: 60, note: 1000, log: 40, every: 999 };
 const DEFAULT_CATS: [string, string, string, CatColor][] = [
   ['bedroom', 'Bedroom', 'night', 'lavender'], ['kitchen', 'Kitchen', 'coffee', 'peach'], ['bathroom', 'Bathroom', 'wave', 'blue'],
@@ -56,12 +56,7 @@ export const cleanName = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, L
 export const keyOfName = (s: string) => cleanName(s).toLowerCase();
 
 // =================== days ===================
-export const todayNum = (now: number | Date = Date.now()): number => { const d = new Date(now); return dayOf(d.getFullYear(), d.getMonth(), d.getDate()); };
-export const dayKey = (n: number) => { const d = dateOf(n); return `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}`; };
-export const isDay = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dayKey(parseDay(s)) === s;
-export const parseDay = (k: string) => dayOf(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)));
-export { localDateKey };
-export const weekdayOf = (n: number) => (((n + 3) % 7) + 7) % 7;            // 1 Jan 1970 was a Thursday
+export { dayKey, isDay, localDateKey, parseDay, todayNum, weekdayOf };
 const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
 const addMonths = (n: number, months: number) => {
   const d = dateOf(n), t = d.getUTCFullYear() * 12 + d.getUTCMonth() + months, y = Math.floor(t / 12), m = ((t % 12) + 12) % 12;
@@ -265,16 +260,15 @@ export const setAlerts = (d: LitterData, a: Partial<Alerts>): LitterData => {
 // =================== categories ===================
 export const catOf = (d: Pick<LitterData, 'cats'>, id: string) => d.cats.find((c) => c.id === id);
 export const catName = (d: Pick<LitterData, 'cats'>, id: string) => catOf(d, id)?.name ?? 'Other';
-export const catNameTaken = (d: LitterData, name: string, id: string | null) => d.cats.some((c) => c.id !== id && c.name.toLowerCase() === cleanName(name).toLowerCase());
+export const catNameTaken = (d: LitterData, name: string, id: string | null) => nameTaken(d.cats, cleanName(name), id);
 export function saveCat(d: LitterData, id: string | null, e: { name: string; icon: string; color: string }): { data: LitterData; id: string } | null {
   const name = cleanName(e.name);
   if (!name || catNameTaken(d, name, id) || (!id && d.cats.length >= LIMITS.cats)) return null;
-  const icon = /^[a-z0-9-]{1,20}$/.test(e.icon) ? e.icon : 'bag';
-  const color = ((CAT_COLORS as readonly string[]).includes(e.color) ? e.color : 'lavender') as CatColor;
+  const icon = cleanIcon(e.icon), color = cleanColor(e.color);
   if (id) return catOf(d, id) ? { data: { ...d, cats: d.cats.map((c) => (c.id === id ? { ...c, name, icon, color } : c)) }, id } : null;
-  const made: Cat = { id: newId(), name, icon, color }, at = d.cats.findIndex((c) => c.id === OTHER);
+  const made: Cat = { id: newId(), name, icon, color };
   const cats = [...d.cats];
-  cats.splice(at < 0 ? cats.length : at, 0, made);
+  insertBeforeOther(cats, made);
   return { data: { ...d, cats }, id: made.id };
 }
 // Deletes a category (not Other): its chores go into Other.

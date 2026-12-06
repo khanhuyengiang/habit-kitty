@@ -7,11 +7,11 @@
 import { iconSvg } from '../shared/art.ts';
 import { PICKER_ICONS, groupedPicks, pickable, stickerSvg } from '../shared/stickers.ts';
 import { onAppShown, onShown } from '../shared/apps.ts';
-import { $, esc, plural } from '../shared/html.ts';
+import { $, dayLabel, esc, plural } from '../shared/html.ts';
 import { two } from '../shared/dates.ts';
 import { getLocal, setLocal } from '../shared/local.ts';
 import { makeLayer } from '../shared/layer.ts';
-import { closeX, filterButton, filterPanel, filterSelect, homeButton, playerButton, settingsButton, titleBar, undoToaster, appBar } from '../shared/ui.ts';
+import { closeX, filterButton, filterPanel, filterSelect, undoToaster, appBar } from '../shared/ui.ts';
 import { COLOR, tint } from '../notes/window.ts';
 import { NATIVE } from '../shared/notifications.ts';
 import { alertInfo, alertPermission, askAlertPermission, onAlertInfo } from './notify.ts';
@@ -37,7 +37,6 @@ let filterOpen = false;
 let shownDay = 0;                // the day the list was drawn for, so it is drawn again once the day changes
 
 const today = () => todayNum();
-const dayText = dayLabel;
 
 // ---- the toast, with Undo when the change can be undone ----
 const toast = undoToaster('lb-toast');
@@ -57,7 +56,7 @@ const changedFilters = () => (filter.cat ? 1 : 0) + (filter.status !== 'all' ? 1
 
 function choreHtml(v: View, d: LitterData, t: number): string {
   const c = v.chore, cat = catOf(d, c.cat);
-  const note = (v.snoozed ? `snoozed until ${dayText(parseDay(c.snooze))}` : dueLine(v, t)) + (v.behind > 1 ? ` · ${v.behind} to catch up` : '');
+  const note = (v.snoozed ? `snoozed until ${dayLabel(parseDay(c.snooze))}` : dueLine(v, t)) + (v.behind > 1 ? ` · ${v.behind} to catch up` : '');
   return `<li class="chore ${v.status}${v.snoozed ? ' snoozed' : ''}">
     <button class="chore-main" type="button" data-action="chore-open" data-id="${c.id}" style="${tint(cat?.color ?? 'lavender')}">
       <span class="lb-ico">${catIcon(cat)}</span>
@@ -103,11 +102,11 @@ function openChore(id: string) {
   if (!c) return;
   const t = today(), v = statusOf(c, t), cat = catOf(d, c.cat);
   const last = lastDone(c);
-  const history = [...c.log].reverse().slice(0, 5).map((e) => `<li>${e.kind === 'done' ? 'Done' : 'Skipped'} ${esc(dayText(parseDay(e.day)))} <span class="muted">${esc(agoText(e.day, t))}</span></li>`).join('');
+  const history = [...c.log].reverse().slice(0, 5).map((e) => `<li>${e.kind === 'done' ? 'Done' : 'Skipped'} ${esc(dayLabel(parseDay(e.day)))} <span class="muted">${esc(agoText(e.day, t))}</span></li>`).join('');
   openId = id;
   openLayer(`${closeX()}<h3>${esc(c.name)}</h3>
     <p class="muted">${esc(cat?.name ?? 'Other')} · ${esc(scheduleText(c))}${c.rolling ? ', counted from when it was done' : ''}${c.prefer && c.early ? ', reminds early' : ''}</p>
-    <p><b>${esc(dueLine(v, t))}</b> <span class="muted">(${esc(dayText(v.due))})</span>${v.behind > 1 ? `<br><span class="muted">${v.behind} dates are waiting: each Done clears one.</span>` : ''}${v.snoozed ? `<br><span class="muted">Snoozed until ${esc(dayText(parseDay(c.snooze)))}.</span>` : ''}<br>
+    <p><b>${esc(dueLine(v, t))}</b> <span class="muted">(${esc(dayLabel(v.due))})</span>${v.behind > 1 ? `<br><span class="muted">${v.behind} dates are waiting: each Done clears one.</span>` : ''}${v.snoozed ? `<br><span class="muted">Snoozed until ${esc(dayLabel(parseDay(c.snooze)))}.</span>` : ''}<br>
       <span class="muted">${last ? `Last done ${esc(agoText(last, t))}.` : 'Not done yet.'}</span>${c.note ? `<br>${esc(c.note)}` : ''}</p>
     <div class="stack">
       <button class="btn primary" type="button" data-action="chore-done-today" data-id="${id}" data-focus>Done today</button>
@@ -116,8 +115,8 @@ function openChore(id: string) {
         ${[['Tomorrow', 1], ['In 3 days', 3], ['Next week', 7]].map(([l, n]) => `<button class="btn small" type="button" data-action="chore-snooze" data-id="${id}" data-days="${n}">${l}</button>`).join('')}
         ${v.snoozed ? `<button class="btn small" type="button" data-action="chore-unsnooze" data-id="${id}">Wake it now</button>` : ''}</div></fieldset>
       ${buyHtml(c)}
-      <button class="btn" type="button" data-action="chore-delay" data-id="${id}">Delay to ${esc(dayText(delayTarget(c, t)))}</button>
-      <button class="btn" type="button" data-action="chore-skip" data-id="${id}">Skip this time (next: ${esc(dayText(skipTarget(c, t)))})</button>
+      <button class="btn" type="button" data-action="chore-delay" data-id="${id}">Delay to ${esc(dayLabel(delayTarget(c, t)))}</button>
+      <button class="btn" type="button" data-action="chore-skip" data-id="${id}">Skip this time (next: ${esc(dayLabel(skipTarget(c, t)))})</button>
     </div>
     ${history ? `<h4 class="sub">History</h4><ul class="lb-hist">${history}</ul>` : ''}
     <div class="btns"><button class="btn danger" type="button" data-action="chore-delete" data-id="${id}">Delete</button><span class="grow"></span>
@@ -249,7 +248,7 @@ function suggestNext(f: HTMLFormElement) {
   const n = nextFromLast(s, last);
   (f.elements.namedItem('next') as HTMLInputElement).value = dayKey(n);
   const hint = f.querySelector<HTMLElement>('#lb-next-hint')!;
-  hint.textContent = `Counted from when it was last done (${dayText(last)}). Change the date if you like.`;
+  hint.textContent = `Counted from when it was last done (${dayLabel(last)}). Change the date if you like.`;
   hint.hidden = false;
 }
 function saveChoreForm(f: HTMLFormElement) {
@@ -268,7 +267,7 @@ const nameOf = (id: string) => choreOf(litterData(), id)?.name ?? '';
 function finish(id: string, next: LitterData, label: string) {
   const c = choreOf(next, id);
   closeLayer();
-  commit(next, `${label} ${nameOf(id)}`, c ? `${label} ${c.name}. Next: ${whenText(dueOf(c), today())}, ${dayText(dueOf(c))}.` : label);
+  commit(next, `${label} ${nameOf(id)}`, c ? `${label} ${c.name}. Next: ${whenText(dueOf(c), today())}, ${dayLabel(dueOf(c))}.` : label);
 }
 const done = (id: string, on?: number) => finish(id, markDone(litterData(), id, today(), on), 'Done:');
 
@@ -356,13 +355,13 @@ onShown('litterbox', 'click', (ev) => {
     case 'chore-snooze': {
       const days = Number(btn.dataset.days) || 1;
       closeLayer();
-      commit(snooze(d, id, t + days), `Snoozed ${nameOf(id)}`, `Snoozed ${nameOf(id)} until ${dayText(t + days)}.`);
+      commit(snooze(d, id, t + days), `Snoozed ${nameOf(id)}`, `Snoozed ${nameOf(id)} until ${dayLabel(t + days)}.`);
       break;
     }
     case 'chore-unsnooze': closeLayer(); commit(unsnooze(d, id), `Woke ${nameOf(id)}`); break;
     case 'chore-delay': {
       const c = choreOf(d, id);
-      if (c) { closeLayer(); commit(delay(d, id, t), `Delayed ${c.name}`, `Delayed ${c.name} to ${dayText(delayTarget(c, t))}.`); }
+      if (c) { closeLayer(); commit(delay(d, id, t), `Delayed ${c.name}`, `Delayed ${c.name} to ${dayLabel(delayTarget(c, t))}.`); }
       break;
     }
     case 'chore-skip': finish(id, skip(d, id, t), 'Skipped'); break;
