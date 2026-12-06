@@ -1,18 +1,18 @@
 // Kitty Mart's data and every rule it follows, with no screen and no storage: the shopping lists (one per supermarket),
 // the regulars (what you buy, how often, reminders), the recipes and the pantry (stuff you have). ./data.ts keeps it on
 // the device, ./app.ts draws it.
-import { localDateKey } from '../shared/dates.ts';
+import { CAT_COLORS, OTHER, cleanColor, cleanIcon, insertBeforeOther, nameTaken, type CatColor } from '../shared/cats.ts';
+import { isDay, localDateKey } from '../shared/dates.ts';
 import { newId } from '../shared/id.ts';
 
 // ---- categories: the user's own, each with sub-categories (used to sort the pantry), a picture and a colour ----
 // A category is known by its id everywhere. The starting ones keep the ids they always had, so older data fits them.
 // "Other" is always there: whatever loses its category goes into it.
-export const CAT_COLORS = ['pink', 'lavender', 'blue', 'mint', 'lemon', 'peach'] as const;   // the notes' window colours
-export type CatColor = (typeof CAT_COLORS)[number];
+export { CAT_COLORS, type CatColor };
 export type Category = string;
 export interface Sub { id: string; name: string }
 export interface Cat { id: string; name: string; icon: string; color: CatColor; subs: Sub[] }
-export const OTHER = 'other';
+export { OTHER };
 // The categories a new Kitty Mart starts with, in this order: id, name, icon, colour and shelves (sub-categories).
 const DEFAULT_CATS: [string, string, string, CatColor, [string, string][]?][] = [
   ['produce', 'Fruit & veg', 'banana', 'mint'], ['meat', 'Meat & fish', 'meat', 'pink'], ['bakery', 'Bakery & Eggs', 'untitled', 'peach'],
@@ -151,7 +151,7 @@ export function learnPlace(d: ShopData, name: string, cat: Category, sub?: strin
 
 // ---- making and changing categories ----
 export interface CatEdit { name: string; icon: string; color: CatColor; subs: { id: string; name: string }[] }   // a new sub has id ''
-export const catNameTaken = (d: ShopData, name: string, id: string | null) => d.cats.some((c) => c.id !== id && c.name.toLowerCase() === cleanName(name).toLowerCase());
+export const catNameTaken = (d: ShopData, name: string, id: string | null) => nameTaken(d.cats, cleanName(name), id);
 // Makes a category (id null; it goes before Other) or changes one. Sub-categories missing from `subs` are deleted: what was in them stays in the category.
 export function saveCat(d: ShopData, id: string | null, e: CatEdit): { data: ShopData; id: string } | null {
   const name = cleanName(e.name);
@@ -161,12 +161,11 @@ export function saveCat(d: ShopData, id: string | null, e: CatEdit): { data: Sho
   if (id && !c) return null;
   if (!c) {
     c = { id: newId(), name, icon: '', color: 'lavender', subs: [] };
-    const at = x.cats.findIndex((y) => y.id === OTHER);
-    x.cats.splice(at < 0 ? x.cats.length : at, 0, c);
+    insertBeforeOther(x.cats, c);
   }
   c.name = name;
-  c.icon = /^[a-z0-9-]{1,20}$/.test(e.icon) ? e.icon : 'bag';
-  c.color = (CAT_COLORS as readonly string[]).includes(e.color) ? e.color : 'lavender';
+  c.icon = cleanIcon(e.icon);
+  c.color = cleanColor(e.color);
   const subs: Sub[] = [], seen = new Set<string>();
   for (const s of e.subs) {
     const n = cleanName(s.name);
@@ -233,7 +232,7 @@ export function resetListOrder(d: ShopData, listId: string): ShopData {
 
 // ---- days ----
 export const dayKey = (t: number) => localDateKey(t);
-export const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+export { isDay };   // real dates only (shared/dates.ts)
 export const dayTime = (key: string) => new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10))).getTime();
 export const addDays = (key: string, n: number) => { const d = new Date(dayTime(key)); d.setDate(d.getDate() + n); return dayKey(d.getTime()); };
 export const daysSince = (t: number, now: number) => Math.round((dayTime(dayKey(now)) - dayTime(dayKey(t))) / DAY);

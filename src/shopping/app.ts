@@ -15,7 +15,7 @@ import { monoSvg } from '../shared/pixelart.ts';
 import { onAppShown, onShown } from '../shared/apps.ts';
 import { $, esc, plural } from '../shared/html.ts';
 import { makeLayer } from '../shared/layer.ts';
-import { closeX, homeButton, orderList, playerButton, refocusMove, settingsButton, titleBar, undoToaster, appBar } from '../shared/ui.ts';
+import { closeX, orderList, refocusMove, undoToaster, appBar } from '../shared/ui.ts';
 import { COLOR, tint, winBar } from '../notes/window.ts';
 import { change, onShop, shopData, shopInitialised, shopReady, undo, undoLabel, undoTop } from './data.ts';
 import {
