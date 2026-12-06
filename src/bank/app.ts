@@ -7,12 +7,12 @@
 // Habit Kitty's stylesheet and its own, in web/bank.html.
 import { onAppShown, onShown } from '../shared/apps.ts';
 import { PICKER_ICONS, groupedPicks, pickable, stickerSvg } from '../shared/stickers.ts';
-import { $, esc, plural } from '../shared/html.ts';
+import { $, dayLabel, esc, options, plural } from '../shared/html.ts';
 import { getLocal, setLocal } from '../shared/local.ts';
 import { makeLayer } from '../shared/layer.ts';
 import { UI_ICONS } from '../shared/stickers.ts';
 import { monoSvg } from '../shared/pixelart.ts';
-import { closeX, filterButton, filterPanel, filterSelect, searchField, homeButton, playerButton, settingsButton, titleBar, undoToaster, appBar, makeCommit } from '../shared/ui.ts';
+import { closeX, filterButton, filterPanel, filterSelect, searchField, undoToaster, appBar, makeCommit } from '../shared/ui.ts';
 import { saveToDevice } from '../shared/backupfolder.ts';
 import { activeBook, bankBooks, bankData, bankInitialised, bankReady, change, changeFile, initBank, onBank, switchBook, undo, undoLabel, bankFile } from './data.ts';
 import { BOOK_LIMIT, addBook, bookOf, deleteBook, deleteCatAll, deleteTypeAll, renameBook, saveCatAll, saveTypeAll, setArchived, withData } from './books.ts';
@@ -42,7 +42,6 @@ let shown = PAGE;
 let lastKind: Kind = 'expense', lastType = '';
 
 const cur = () => bankData().currency;
-const dayText = dayLabel;
 const swatch = (c: string) => `style="--k: ${colorOf(c)}"`;
 
 // ---- the toast, with Undo when the change can be undone ----
@@ -114,7 +113,7 @@ function moneyHtml(d: BankData): string {
     ? `<div class="panel"><h3>No entries yet</h3><p class="muted">Write down what comes in and what goes out. Types, categories and sub-categories are ready, and you can change them under Types.</p>
         ${archived() ? '' : '<div class="btns"><button class="btn primary" type="button" data-action="entry-new">+ Entry</button></div>'}</div>`
     : groups.length ? groups.map((g) => { const n = net(g.items);
-        return `<section class="bk-day"><h4><span>${esc(dayText(parseDay(g.day)))}</span><span class="muted ${n < 0 ? 'expense' : ''}">${esc(n < 0 ? `−${money(-n, d.currency)}` : `+${money(n, d.currency)}`)}</span></h4>
+        return `<section class="bk-day"><h4><span>${esc(dayLabel(parseDay(g.day)))}</span><span class="muted ${n < 0 ? 'expense' : ''}">${esc(n < 0 ? `−${money(-n, d.currency)}` : `+${money(n, d.currency)}`)}</span></h4>
           <ul class="bk-list">${g.items.map((e) => rowHtml(d, e)).join('')}</ul></section>`; }).join('')
         + (all.length > page.length ? `<button class="btn" type="button" data-action="bk-more">Show more (${all.length - page.length})</button>` : '')
       : '<div class="panel"><p class="muted">Nothing matches that.</p></div>';

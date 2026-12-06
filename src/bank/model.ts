@@ -7,7 +7,7 @@
 //   sub-category  inside a category: Food has Restaurant, Groceries, Desserts. It wears its category's colour.
 // All of them can be added, renamed, recoloured and deleted. An entry's amount is whole cents, always positive: its kind
 // (income or expense) says which way the money went.
-import { isDay, dayKey, parseDay, todayNum } from '../litterbox/model.ts';
+import { isDay, dayKey, parseDay, todayNum } from '../shared/dates.ts';
 import { newId } from '../shared/id.ts';
 import { PALETTE } from '../shared/palette.ts';
 export { dayKey, isDay, newId, parseDay, todayNum };
