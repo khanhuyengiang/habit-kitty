@@ -13,9 +13,9 @@ const full = (h: string) => (h.length <= 5 ? '#' + [...h.slice(1)].map((c) => c 
 const hex = (n: string) => (+n).toString(16).padStart(2, '0');
 
 describe('palette', () => {
-  it('has 63 distinct colours', () => {
-    expect(Object.keys(PALETTE)).toHaveLength(63);
-    expect(PALETTE_HEXES.size).toBe(63);
+  it('has 140 distinct colours (63, the isometric living room\'s 40 and the blue room\'s 37)', () => {
+    expect(Object.keys(PALETTE)).toHaveLength(140);
+    expect(PALETTE_HEXES.size).toBe(140);
   });
 
   it('puts every colour in exactly one family', () => {
